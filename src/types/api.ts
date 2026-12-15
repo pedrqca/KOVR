@@ -21,6 +21,12 @@ export interface CreateExerciseRequest {
   descricao?: string | null;
 }
 
+export interface UpdateExerciseRequest {
+  nome: string;
+  grupoMuscular: string;
+  descricao?: string | null;
+}
+
 export interface PlanItemRequest {
   exercicioId: string;
   ordem: number;
@@ -90,6 +96,7 @@ export interface UpdateSetRequest {
   cargaKg?: number;
   repeticoes?: number;
   rpe?: number;
+  limparRpe?: boolean;
 }
 
 export interface WorkoutSet {

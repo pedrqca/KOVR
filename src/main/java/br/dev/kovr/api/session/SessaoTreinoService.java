@@ -81,12 +81,13 @@ public class SessaoTreinoService {
         if (session.isFinished()) {
             throw new BusinessRuleException("A sessão já foi finalizada.");
         }
-        var volume = serieRepository.findAllBySessaoId(id).stream()
-                .map(set -> set.getCargaKg().multiply(BigDecimal.valueOf(set.getRepeticoes())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, java.math.RoundingMode.HALF_UP);
-        session.finish(volume);
+        session.finish(calculateVolume(id));
         return SessaoMapper.toResponse(session);
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        sessaoRepository.delete(findOwned(id));
     }
 
     @Transactional
@@ -107,10 +108,13 @@ public class SessaoTreinoService {
             throw new BusinessRuleException("Informe ao menos um campo da série para atualizar.");
         }
         var session = findOwned(sessionId);
-        ensureActive(session);
         var set = serieRepository.findByIdAndSessaoId(setId, sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Série não encontrada nesta sessão."));
-        set.update(request.cargaKg(), request.repeticoes(), request.rpe());
+        set.update(request.cargaKg(), request.repeticoes(), request.rpe(),
+                Boolean.TRUE.equals(request.limparRpe()));
+        if (session.isFinished()) {
+            session.updateVolumeTotal(calculateVolume(sessionId));
+        }
         return toSetResponse(set);
     }
 
@@ -159,6 +163,13 @@ public class SessaoTreinoService {
         if (session.isFinished()) {
             throw new BusinessRuleException("Não é possível alterar séries de uma sessão finalizada.");
         }
+    }
+
+    private BigDecimal calculateVolume(UUID sessionId) {
+        return serieRepository.findAllBySessaoId(sessionId).stream()
+                .map(set -> set.getCargaKg().multiply(BigDecimal.valueOf(set.getRepeticoes())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private SessionDtos.SetResponse toSetResponse(RegistroSerie set) {

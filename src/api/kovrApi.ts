@@ -7,6 +7,7 @@ import type {
   SessionDetail,
   SessionSummary,
   StartSessionRequest,
+  UpdateExerciseRequest,
   UpdateSetRequest,
   UserProfile,
   WorkoutPlan,
@@ -22,6 +23,9 @@ export const kovrApi = {
   getExercises: () => apiClient.get<Exercise[]>('/exercises'),
   createExercise: (request: CreateExerciseRequest) =>
     apiClient.post<Exercise>('/exercises', request),
+  updateExercise: (id: string, request: UpdateExerciseRequest) =>
+    apiClient.put<Exercise>(`/exercises/${encodeURIComponent(id)}`, request),
+  deleteExercise: (id: string) => apiClient.delete(`/exercises/${encodeURIComponent(id)}`),
 
   getPlans: () => apiClient.get<WorkoutPlan[]>('/workout-plans'),
   getPlan: (id: string) => apiClient.get<WorkoutPlan>(`/workout-plans/${encodeURIComponent(id)}`),
@@ -39,6 +43,7 @@ export const kovrApi = {
     return apiClient.get<WorkoutSession[]>(`/sessions${query}`);
   },
   getSession: (id: string) => apiClient.get<SessionDetail>(`/sessions/${encodeURIComponent(id)}`),
+  deleteSession: (id: string) => apiClient.delete(`/sessions/${encodeURIComponent(id)}`),
   finishSession: (id: string) =>
     apiClient.patch<WorkoutSession>(`/sessions/${encodeURIComponent(id)}/finish`, {}),
   getSummary: () => apiClient.get<SessionSummary>('/sessions/summary'),

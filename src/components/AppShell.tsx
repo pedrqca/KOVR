@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, CalendarDays, Dumbbell, LayoutDashboard, Moon, Sun } from 'lucide-react';
+import { Activity, CalendarDays, Dumbbell, LayoutDashboard, Moon, NotebookTabs, Sun } from 'lucide-react';
 import { KovrLogoMark } from './KovrLogoMark';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -7,6 +7,7 @@ const navigation = [
   { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
   { to: '/plans', label: 'Planos', icon: Dumbbell, end: false },
   { to: '/session', label: 'Treino ativo', icon: Activity, end: false },
+  { to: '/exercises', label: 'Exercícios', icon: NotebookTabs, end: false },
   { to: '/history', label: 'Histórico', icon: CalendarDays, end: false },
 ];
 
@@ -14,6 +15,7 @@ const pageNames: Record<string, string> = {
   '/': 'PAINEL DE CONTROLE',
   '/plans': 'PLANEJAMENTO',
   '/session': 'EM MOVIMENTO',
+  '/exercises': 'CATÁLOGO DE EXERCÍCIOS',
   '/history': 'SEU HISTÓRICO',
 };
 
@@ -89,7 +91,7 @@ export function AppShell() {
       <nav className="mobile-nav" aria-label="Navegação mobile">
         {navigation.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => `mobile-nav-link ${isActive ? 'mobile-nav-active' : ''}`}>
-            <Icon size={20} strokeWidth={1.8} />
+            <Icon size={19} strokeWidth={1.8} />
             <span>{label === 'Visão geral' ? 'Início' : label === 'Treino ativo' ? 'Treino' : label}</span>
           </NavLink>
         ))}

@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
@@ -31,5 +32,15 @@ class SessaoTreinoControllerTest {
                 .andExpect(status().isCreated());
 
         verify(sessaoService).start(isNull());
+    }
+
+    @Test
+    void deleteReturnsNoContent() throws Exception {
+        var id = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/v1/sessions/{id}", id))
+                .andExpect(status().isNoContent());
+
+        verify(sessaoService).delete(id);
     }
 }

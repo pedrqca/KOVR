@@ -44,6 +44,10 @@ public class SessaoTreinoController {
     @GetMapping("/{id}")
     public SessionDtos.SessionDetailResponse get(@PathVariable UUID id) { return sessaoService.get(id); }
 
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable UUID id) { sessaoService.delete(id); }
+
     @PatchMapping("/{id}/finish")
     public SessionDtos.SessionResponse finish(@PathVariable UUID id) { return sessaoService.finish(id); }
 

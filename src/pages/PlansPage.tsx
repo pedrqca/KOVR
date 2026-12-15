@@ -6,8 +6,11 @@ import { ApiError } from '../api/client';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../components/ToastProvider';
-import type { CreateExerciseRequest, Exercise, PlanItemRequest, PlanRequest, WorkoutPlan } from '../types/api';
+import type { CreateExerciseRequest, Exercise, PlanItemRequest, PlanRequest, UserProfile, WorkoutPlan } from '../types/api';
+
+const MUSCLE_GROUPS = ['Peito', 'Costas', 'Pernas', 'Ombros', 'Braços', 'Core / Abdômen', 'Cardio / Outro'];
 
 interface DraftPlanItem {
   key: string;
@@ -31,15 +34,21 @@ export function PlansPage() {
   const { notify } = useToast();
   const [plans, setPlans] = useState<WorkoutPlan[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [editingPlan, setEditingPlan] = useState<WorkoutPlan | null | undefined>(undefined);
 
   async function loadData() {
     setLoading(true);
     try {
-      const [nextPlans, nextExercises] = await Promise.all([kovrApi.getPlans(), kovrApi.getExercises()]);
+      const [nextPlans, nextExercises, nextProfile] = await Promise.all([
+        kovrApi.getPlans(),
+        kovrApi.getExercises(),
+        kovrApi.getMe(),
+      ]);
       setPlans(nextPlans);
       setExercises(nextExercises);
+      setProfile(nextProfile);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Não foi possível carregar os planos.', 'error');
     } finally {
@@ -139,6 +148,7 @@ export function PlansPage() {
                     <span className="plan-order">{String(item.ordem).padStart(2, '0')}</span>
                     <span className="plan-exercise-name">{item.exercicioNome}</span>
                     <span className="plan-target">{item.seriesAlvo} × {item.repeticoesAlvo}</span>
+                    <span className="plan-rest">{item.descansoSegOverride ?? profile?.descansoPadraoSeg ?? 90}s</span>
                   </div>
                 ))}
                 {plan.itens.length > 4 && <span className="plan-more">+{plan.itens.length - 4} exercícios</span>}
@@ -161,6 +171,7 @@ export function PlansPage() {
         <PlanEditor
           plan={editingPlan}
           exercises={exercises}
+          defaultRestSeconds={profile?.descansoPadraoSeg ?? 90}
           onClose={() => setEditingPlan(undefined)}
           onSave={savePlan}
           onCreateExercise={createExercise}
@@ -173,12 +184,14 @@ export function PlansPage() {
 function PlanEditor({
   plan,
   exercises,
+  defaultRestSeconds,
   onClose,
   onSave,
   onCreateExercise,
 }: {
   plan: WorkoutPlan | null;
   exercises: Exercise[];
+  defaultRestSeconds: number;
   onClose: () => void;
   onSave: (request: PlanRequest) => Promise<void>;
   onCreateExercise: (request: CreateExerciseRequest) => Promise<Exercise>;
@@ -258,6 +271,7 @@ function PlanEditor({
         description="Organize a sequência e as metas do seu treino."
         onClose={onClose}
         wide
+        className="dialog-plan-editor"
       >
         <form onSubmit={(event) => void submit(event)}>
           <div className="form-grid">
@@ -286,13 +300,20 @@ function PlanEditor({
             {items.map((item, index) => (
               <div className="editor-item" key={item.key}>
                 <div className="editor-item-order">{String(index + 1).padStart(2, '0')}</div>
-                <div className="form-field editor-exercise-select">
-                  <label htmlFor={`exercise-${item.key}`}>Exercício</label>
-                  <select id={`exercise-${item.key}`} className="form-control" required value={item.exercicioId} onChange={(event) => updateItem(item.key, { exercicioId: event.target.value })}>
-                    <option value="" disabled>Selecione</option>
-                    {exercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.nome} · {exercise.grupoMuscular}</option>)}
-                  </select>
-                </div>
+                <SearchableSelect
+                  id={`exercise-${item.key}`}
+                  label="Exercício"
+                  value={item.exercicioId}
+                  options={exercises.map((exercise) => ({
+                    value: exercise.id,
+                    label: exercise.nome,
+                    description: exercise.grupoMuscular,
+                    badge: exercise.global ? 'GLOBAL' : 'PERSONALIZADO',
+                  }))}
+                  onChange={(exercicioId) => updateItem(item.key, { exercicioId })}
+                  placeholder="Buscar por nome ou grupo"
+                  className="editor-exercise-select"
+                />
                 <div className="form-field editor-number">
                   <label htmlFor={`series-${item.key}`}>Séries</label>
                   <input id={`series-${item.key}`} className="form-control" type="number" min="1" max="30" required value={item.seriesAlvo} onChange={(event) => updateItem(item.key, { seriesAlvo: event.target.value })} />
@@ -304,6 +325,9 @@ function PlanEditor({
                 <div className="form-field editor-rest">
                   <label htmlFor={`rest-${item.key}`}>Descanso s</label>
                   <input id={`rest-${item.key}`} className="form-control" type="number" min="0" max="3600" placeholder="Padrão" value={item.descansoSegOverride} onChange={(event) => updateItem(item.key, { descansoSegOverride: event.target.value })} />
+                  <small className="editor-rest-hint">
+                    {item.descansoSegOverride === '' ? `Usa o padrão · ${defaultRestSeconds}s` : `Configurado · ${item.descansoSegOverride}s`}
+                  </small>
                 </div>
                 <div className="editor-row-actions">
                   <button type="button" className="icon-button" aria-label="Mover para cima" disabled={index === 0} onClick={() => moveItem(index, -1)}><ArrowUp size={14} /></button>
@@ -345,11 +369,19 @@ function ExerciseDialog({
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const groupOptions = MUSCLE_GROUPS.map((muscleGroup) => ({
+    value: muscleGroup,
+    label: muscleGroup,
+  }));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSaving(true);
     setError(null);
+    if (!group) {
+      setError('Selecione um grupo muscular para o exercício.');
+      return;
+    }
+    setSaving(true);
     try {
       await onSave({ nome: name.trim(), grupoMuscular: group.trim(), descricao: description.trim() || null });
     } catch (saveError) {
@@ -367,10 +399,15 @@ function ExerciseDialog({
             <label htmlFor="custom-exercise-name">Nome</label>
             <input id="custom-exercise-name" className="form-control" required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex.: Remada unilateral" />
           </div>
-          <div className="form-field form-field-full">
-            <label htmlFor="custom-exercise-group">Grupo muscular</label>
-            <input id="custom-exercise-group" className="form-control" required maxLength={60} value={group} onChange={(event) => setGroup(event.target.value)} placeholder="Ex.: Costas" />
-          </div>
+          <SearchableSelect
+            id="custom-exercise-group"
+            label="Grupo muscular"
+            value={group}
+            options={groupOptions}
+            onChange={setGroup}
+            placeholder="Selecione um grupo"
+            className="form-field-full"
+          />
           <div className="form-field form-field-full">
             <label htmlFor="custom-exercise-description">Descrição <span className="optional-label">OPCIONAL</span></label>
             <textarea id="custom-exercise-description" className="form-control" maxLength={1000} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Notas sobre execução ou equipamento" />

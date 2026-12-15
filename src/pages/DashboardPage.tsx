@@ -8,6 +8,7 @@ import { getActiveSessionId, setActiveSessionId } from '../api/sessionStorage';
 import { useToast } from '../components/ToastProvider';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
+import { SearchableSelect } from '../components/SearchableSelect';
 import type { SessionSummary, WorkoutPlan, WorkoutSession } from '../types/api';
 
 const EMPTY_SUMMARY: SessionSummary = {
@@ -59,6 +60,15 @@ export function DashboardPage() {
     () => sessions.filter((session) => session.finalizadoEm).slice(0, 5),
     [sessions],
   );
+  const planOptions = useMemo(() => [
+    { value: '', label: 'Treino avulso', description: 'Escolher exercícios durante a sessão' },
+    ...plans.map((plan) => ({
+      value: plan.id,
+      label: plan.nome,
+      description: `${plan.itens.length} exercícios`,
+      badge: 'PLANO',
+    })),
+  ], [plans]);
 
   async function startWorkout() {
     setStarting(true);
@@ -159,13 +169,15 @@ export function DashboardPage() {
               </button>
             ) : (
               <>
-                <label className="form-field">
-                  <span className="field-label">PLANO DE TREINO</span>
-                  <select className="form-control select-session" value={selectedPlanId} onChange={(event) => setSelectedPlanId(event.target.value)}>
-                    <option value="">Treino avulso</option>
-                    {plans.map((plan) => <option value={plan.id} key={plan.id}>{plan.nome}</option>)}
-                  </select>
-                </label>
+                <SearchableSelect
+                  id="dashboard-plan"
+                  label="PLANO DE TREINO"
+                  value={selectedPlanId}
+                  options={planOptions}
+                  onChange={setSelectedPlanId}
+                  placeholder="Buscar um plano"
+                  className="dashboard-plan-select"
+                />
                 <div className="quick-panel-actions">
                   <button type="button" className="btn btn-primary" disabled={starting} onClick={() => void startWorkout()}>
                     <Plus size={14} /> {starting ? 'Iniciando...' : 'Iniciar treino'}

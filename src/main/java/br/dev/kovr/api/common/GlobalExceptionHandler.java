@@ -2,6 +2,8 @@ package br.dev.kovr.api.common;
 
 import java.net.URI;
 import java.util.stream.Collectors;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +22,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessRuleException.class)
     public ProblemDetail handleBusinessRule(BusinessRuleException exception) {
         return problem(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ProblemDetail handleIntegrityViolation(
+            DataIntegrityViolationException exception, HttpServletRequest request) {
+        var path = request.getRequestURI().substring(request.getContextPath().length());
+        var exerciseDelete = "DELETE".equals(request.getMethod())
+                && path.startsWith("/api/v1/exercises/")
+                && !path.substring("/api/v1/exercises/".length()).contains("/");
+        var detail = exerciseDelete
+                ? "Não é possível excluir este exercício porque ele está em uso em planos ou treinos registrados."
+                : "A operação não pode ser concluída por uma restrição de integridade.";
+        return problem(HttpStatus.CONFLICT, detail);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

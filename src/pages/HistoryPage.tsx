@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Activity, CalendarDays, ChevronLeft, ChevronRight, Clock3, Dumbbell, Weight } from 'lucide-react';
+import { Activity, CalendarDays, ChevronLeft, ChevronRight, Clock3, Dumbbell, Edit3, Trash2, Weight } from 'lucide-react';
 import { kovrApi } from '../api/kovrApi';
 import { formatDate, formatTimestamp, localDateString, monthKey, parseLocalDate } from '../api/dates';
+import { clearActiveSessionId, getActiveSessionId } from '../api/sessionStorage';
+import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
 import { useToast } from '../components/ToastProvider';
-import type { SessionDetail, WorkoutSession } from '../types/api';
+import type { SessionDetail, WorkoutSession, WorkoutSet } from '../types/api';
 
 const MONTHS = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -35,6 +38,12 @@ export function HistoryPage() {
   const [selectedDetail, setSelectedDetail] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [editingSet, setEditingSet] = useState<WorkoutSet | null>(null);
+  const [savingSet, setSavingSet] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletingSession, setDeletingSession] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -106,6 +115,61 @@ export function HistoryPage() {
       notify(error instanceof Error ? error.message : 'Não foi possível abrir os detalhes da sessão.', 'error');
     } finally {
       setDetailLoading(false);
+    }
+  }
+
+  async function saveHistoricalSet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedDetail || !editingSet) return;
+    const form = new FormData(event.currentTarget);
+    setSavingSet(true);
+    setEditError(null);
+    try {
+      const updatedSet = await kovrApi.updateSet(selectedDetail.id, editingSet.id, {
+        cargaKg: Number(form.get('historyWeight')),
+        repeticoes: Number(form.get('historyReps')),
+        ...(form.get('historyRpe') !== '' ? { rpe: Number(form.get('historyRpe')) } : {}),
+        limparRpe: form.get('historyRpe') === '',
+      });
+      const updatedExercises = selectedDetail.exercicios.map((exercise) => ({
+        ...exercise,
+        series: exercise.series.map((set) => set.id === updatedSet.id ? updatedSet : set),
+      }));
+      const nextDetail = { ...selectedDetail, exercicios: updatedExercises, volumeTotal: 0 };
+      const updatedVolume = volumeFromDetails(nextDetail);
+      setSelectedDetail({ ...nextDetail, volumeTotal: updatedVolume });
+      setSessions((current) => current.map((entry) => entry.id === selectedDetail.id
+        ? { ...entry, volumeTotal: updatedVolume }
+        : entry));
+      setEditingSet(null);
+      notify('Série atualizada e volume recalculado.', 'success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Não foi possível atualizar a série.';
+      setEditError(message);
+      notify(message, 'error');
+    } finally {
+      setSavingSet(false);
+    }
+  }
+
+  async function deleteSelectedSession() {
+    if (!selectedDetail) return;
+    setDeletingSession(true);
+    setDeleteError(null);
+    try {
+      await kovrApi.deleteSession(selectedDetail.id);
+      if (getActiveSessionId() === selectedDetail.id) clearActiveSessionId();
+      setSessions((current) => current.filter((entry) => entry.id !== selectedDetail.id));
+      setSelectedDetail(null);
+      setEditingSet(null);
+      setDeleteDialogOpen(false);
+      notify('Treino apagado. O calendário e os indicadores foram atualizados.', 'success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Não foi possível apagar o treino.';
+      setDeleteError(message);
+      notify(message, 'error');
+    } finally {
+      setDeletingSession(false);
     }
   }
 
@@ -247,7 +311,15 @@ export function HistoryPage() {
                   <span className="eyebrow">DETALHES DA SESSÃO</span>
                   <h2>{formatDate(selectedDetail.dataReferencia, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
                 </div>
-                <div className="detail-session-volume"><Weight size={15} /> {volumeLabel(selectedDetail.volumeTotal)} kg</div>
+                <div className="history-detail-actions">
+                  <div className="detail-session-volume"><Weight size={15} /> {volumeLabel(selectedDetail.volumeTotal)} kg</div>
+                  <button type="button" className="btn btn-danger btn-small" onClick={() => {
+                    setDeleteError(null);
+                    setDeleteDialogOpen(true);
+                  }}>
+                    <Trash2 size={13} /> Apagar treino
+                  </button>
+                </div>
               </div>
               <div className="detail-session-meta">
                 <span><Clock3 size={13} /> Início {formatTimestamp(selectedDetail.iniciadoEm)}</span>
@@ -260,9 +332,17 @@ export function HistoryPage() {
                       <div className="history-exercise-heading"><Dumbbell size={14} /><strong>{exercise.exercicioNome}</strong><span>{exercise.grupoMuscular}</span></div>
                       <div className="history-detail-sets">
                         {exercise.series.map((set) => (
-                          <span className="history-detail-set" key={set.id}>
-                            S{set.numeroSerie} · {set.cargaKg} kg × {set.repeticoes}{set.rpe !== null ? ` · RPE ${set.rpe}` : ''}
-                          </span>
+                          <div className="history-detail-set" key={set.id}>
+                            <span>S{set.numeroSerie} · {set.cargaKg} kg × {set.repeticoes}{set.rpe !== null ? ` · RPE ${set.rpe}` : ''}</span>
+                            {selectedDetail.finalizadoEm && (
+                              <button type="button" className="icon-button" aria-label={`Editar série ${set.numeroSerie}`} onClick={() => {
+                                setEditingSet(set);
+                                setEditError(null);
+                              }}>
+                                <Edit3 size={12} />
+                              </button>
+                            )}
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -273,6 +353,51 @@ export function HistoryPage() {
             </>
           )}
         </section>
+      )}
+      {editingSet && selectedDetail && (
+        <Dialog
+          title={`Editar série ${editingSet.numeroSerie}`}
+          description="Atualize a carga, as repetições ou o esforço percebido."
+          onClose={() => setEditingSet(null)}
+          className="dialog-history-set"
+        >
+          <form onSubmit={(event) => void saveHistoricalSet(event)}>
+            <div className="history-set-edit-grid">
+              <div className="form-field">
+                <label htmlFor="history-weight">Carga (kg)</label>
+                <input id="history-weight" name="historyWeight" className="form-control" type="number" required min="0" step="0.01" defaultValue={editingSet.cargaKg} />
+              </div>
+              <div className="form-field">
+                <label htmlFor="history-reps">Repetições</label>
+                <input id="history-reps" name="historyReps" className="form-control" type="number" required min="1" defaultValue={editingSet.repeticoes} />
+              </div>
+              <div className="form-field">
+                <label htmlFor="history-rpe">RPE <span className="optional-label">OPCIONAL</span></label>
+                <input id="history-rpe" name="historyRpe" className="form-control" type="number" min="0" max="10" step="0.5" defaultValue={editingSet.rpe ?? ''} />
+              </div>
+            </div>
+            {editError && <p className="form-error editor-error">{editError}</p>}
+            <div className="form-actions">
+              <button type="button" className="btn btn-outline" onClick={() => setEditingSet(null)}>Cancelar</button>
+              <button type="submit" className="btn btn-primary" disabled={savingSet}>{savingSet ? 'Salvando...' : 'Salvar série'}</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+      {deleteDialogOpen && selectedDetail && (
+        <Dialog
+          title="Apagar treino?"
+          description={`A sessão de ${formatDate(selectedDetail.dataReferencia)} e todas as suas séries serão removidas.`}
+          onClose={() => setDeleteDialogOpen(false)}
+        >
+          {deleteError && <p className="form-error editor-error" role="alert">{deleteError}</p>}
+          <div className="form-actions">
+            <button type="button" className="btn btn-outline" onClick={() => setDeleteDialogOpen(false)}>Cancelar</button>
+            <button type="button" className="btn btn-danger" disabled={deletingSession} onClick={() => void deleteSelectedSession()}>
+              {deletingSession ? 'Apagando...' : 'Apagar treino'}
+            </button>
+          </div>
+        </Dialog>
       )}
     </>
   );

@@ -44,4 +44,10 @@ public class Exercicio {
     public String getNome() { return nome; }
     public String getGrupoMuscular() { return grupoMuscular; }
     public String getDescricao() { return descricao; }
+
+    public void update(String nome, String grupoMuscular, String descricao) {
+        this.nome = nome;
+        this.grupoMuscular = grupoMuscular;
+        this.descricao = descricao;
+    }
 }

@@ -64,9 +64,10 @@ public class RegistroSerie {
     public BigDecimal getRpe() { return rpe; }
     public Instant getConcluidaEm() { return concluidaEm; }
 
-    public void update(BigDecimal cargaKg, Integer repeticoes, BigDecimal rpe) {
+    public void update(BigDecimal cargaKg, Integer repeticoes, BigDecimal rpe, boolean limparRpe) {
         if (cargaKg != null) this.cargaKg = cargaKg;
         if (repeticoes != null) this.repeticoes = repeticoes;
-        if (rpe != null) this.rpe = rpe;
+        if (limparRpe) this.rpe = null;
+        else if (rpe != null) this.rpe = rpe;
     }
 }

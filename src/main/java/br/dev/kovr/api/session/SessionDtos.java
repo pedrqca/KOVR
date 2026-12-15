@@ -27,9 +27,10 @@ public final class SessionDtos {
     public record UpdateSetRequest(
             @DecimalMin("0.00") @Digits(integer = 6, fraction = 2) BigDecimal cargaKg,
             @Min(1) Integer repeticoes,
-            @DecimalMin("0.0") @DecimalMax("10.0") @Digits(integer = 2, fraction = 1) BigDecimal rpe) {
+            @DecimalMin("0.0") @DecimalMax("10.0") @Digits(integer = 2, fraction = 1) BigDecimal rpe,
+            Boolean limparRpe) {
         public boolean isEmpty() {
-            return cargaKg == null && repeticoes == null && rpe == null;
+            return cargaKg == null && repeticoes == null && rpe == null && !Boolean.TRUE.equals(limparRpe);
         }
     }
 

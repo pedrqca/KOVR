@@ -87,7 +87,7 @@ O catálogo inicial da `V2` cria o usuário local `local@kovr.dev` e 15 exercíc
 
 ### Cálculos de treino
 
-- Ao finalizar uma sessão, `SessaoTreinoService.finish` soma `cargaKg × repeticoes` de suas séries e persiste o resultado em `workout_sessions.volume_total`, com duas casas decimais. A finalização também grava `finalizado_em`; uma sessão finalizada não permite adicionar, editar ou remover séries.
+- Ao finalizar uma sessão, `SessaoTreinoService.finish` soma `cargaKg × repeticoes` de suas séries e persiste o resultado em `workout_sessions.volume_total`, com duas casas decimais. A finalização também grava `finalizado_em`. Sessões finalizadas continuam permitindo editar carga, repetições e RPE; cada edição recalcula e persiste o volume total. Adicionar ou remover séries permanece bloqueado após a finalização.
 - O resumo considera somente sessões finalizadas. `diasTreinados` é a contagem de datas distintas dessas sessões; `sessoesConcluidas` conta sessões; `volumeTotal` soma o `volume_total` persistido; `sequenciaAtual` percorre datas consecutivas e só considera a sequência ativa se o treino mais recente foi hoje ou ontem no fuso de negócio configurado.
 - O histórico pode filtrar `month` e `year`, que precisam ser informados juntos. A listagem atualmente retorna os resultados em uma lista completa, sem paginação.
 
@@ -141,6 +141,8 @@ Todos os endpoints estão sem autenticação nesta fase e operam no usuário pad
 | `PATCH /users/me` | Atualizar `temaPreferido` e/ou `descansoPadraoSeg` (0–3600). Ao menos um campo. | `200`, `400` validação, `409` payload sem campos |
 | `GET /exercises` | Listar exercícios globais e do usuário atual. | `200` |
 | `POST /exercises` | Criar exercício personalizado: `nome`, `grupoMuscular`, `descricao` opcional. | `201`, `400` validação |
+| `PUT /exercises/{id}` | Atualizar `nome`, `grupoMuscular` e `descricao` de exercício personalizado próprio. Exercícios globais são somente leitura; itens de outro usuário aparecem como inexistentes. | `200`, `400`, `404`, `409` exercício global |
+| `DELETE /exercises/{id}` | Excluir exercício personalizado próprio não referenciado por plano ou série. O catálogo global é protegido e referências existentes impedem a exclusão. | `204`, `404`, `409` global ou em uso |
 | `GET /workout-plans` | Listar planos do usuário atual com itens. | `200` |
 | `GET /workout-plans/{id}` | Buscar plano próprio e seus itens. | `200`, `404` |
 | `POST /workout-plans` | Criar plano com `nome`, `descricao` e lista `itens` (exercício, ordem, séries, repetições e descanso opcional). | `201`, `400` validação, `404` exercício inválido/invisível |
@@ -149,11 +151,14 @@ Todos os endpoints estão sem autenticação nesta fase e operam no usuário pad
 | `POST /sessions` | Iniciar sessão com corpo JSON opcional: `planoId`, `dataReferencia` e `observacoes` são opcionais. Sem corpo, equivale a `{}`; sem data, usa hoje no fuso de negócio configurado (padrão `America/Sao_Paulo`). | `201`, `404` se o plano não pertence ao usuário/existe |
 | `GET /sessions` | Listar histórico; filtros opcionais `month` e `year` devem ser usados juntos. Sem filtros lista todo o histórico, sem paginação. | `200`, `400` filtro inválido |
 | `GET /sessions/{id}` | Obter sessão própria com exercícios e séries agrupadas. | `200`, `404` |
+| `DELETE /sessions/{id}` | Excluir sessão própria, em andamento ou finalizada; o banco apaga suas séries em cascata e o resumo deixa de contá-la. | `204`, `404` |
 | `PATCH /sessions/{id}/finish` | Finalizar sessão, persistir horário e consolidar volume das séries. | `200`, `404`, `409` sessão já finalizada |
 | `POST /sessions/{sessionId}/sets` | Registrar série: `exercicioId`, `numeroSerie`, `cargaKg`, `repeticoes` e `rpe` opcional. | `201`, `400` validação, `404` sessão/exercício, `409` sessão finalizada |
-| `PATCH /sessions/{sessionId}/sets/{setId}` | Editar opcionalmente `cargaKg`, `repeticoes` e/ou `rpe`. | `200`, `400`, `404` série/sessão, `409` sessão finalizada ou payload vazio |
+| `PATCH /sessions/{sessionId}/sets/{setId}` | Editar `cargaKg`, `repeticoes` e/ou `rpe` (`limparRpe: true` remove o RPE); em sessão finalizada recalcula `volume_total`. | `200`, `400`, `404` série/sessão, `409` payload vazio |
 | `DELETE /sessions/{sessionId}/sets/{setId}` | Remover série de sessão ainda ativa. | `204`, `404`, `409` sessão finalizada |
 | `GET /sessions/summary` | Retornar `diasTreinados`, `sessoesConcluidas`, `sequenciaAtual` e `volumeTotal`. | `200` |
+
+O catálogo global (`usuario_id = NULL`) não pode ser alterado ou removido. Para exercícios personalizados, os services restringem leitura de escrita ao proprietário fornecido pelo `CurrentUserProvider`; exercícios ausentes e de outro usuário retornam `404`. A exclusão de exercícios referenciados em `workout_plan_items` ou `set_logs` é protegida pelas FKs `ON DELETE RESTRICT` e convertida em `409 Conflict` com uma mensagem orientada ao usuário. A navegação web inclui uma tela de catálogo com busca, filtro de grupo e operações de criação, edição e exclusão.
 
 ## 6. Roteiro de evolução
 

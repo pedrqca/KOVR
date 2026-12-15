@@ -7,6 +7,7 @@ import { localDateString } from '../api/dates';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../components/ToastProvider';
 import type { Exercise, SessionDetail, SessionExercise, UserProfile, WorkoutPlan, WorkoutSet } from '../types/api';
 
@@ -61,6 +62,9 @@ export function SessionPage() {
     return timer ? Math.max(0, Math.ceil((timer.restEndsAt - Date.now()) / 1000)) : 0;
   });
   const [editingSet, setEditingSet] = useState<WorkoutSet | null>(null);
+  const [completionDismissed, setCompletionDismissed] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletingSession, setDeletingSession] = useState(false);
 
   const loadSession = useCallback(async (id: string) => {
     const detail = await kovrApi.getSession(id);
@@ -152,17 +156,50 @@ export function SessionPage() {
   }, [plan, session]);
 
   const selectedPlan = plans.find((entry) => entry.id === selectedPlanId);
-  const availableExercises = selectedPlan?.itens.map((item) => ({
-    id: item.exercicioId,
-    name: item.exercicioNome,
-    group: item.grupoMuscular,
-  })) ?? exercises.map((exercise) => ({
-    id: exercise.id,
-    name: exercise.nome,
-    group: exercise.grupoMuscular,
-  }));
+  const availableExercises = useMemo(() => {
+    const activePlan = session?.planoId ? plan : selectedPlan;
+    if (activePlan) {
+      return activePlan.itens.map((item) => ({
+        id: item.exercicioId,
+        label: item.exercicioNome,
+        group: item.grupoMuscular,
+        badge: 'DO PLANO',
+      }));
+    }
+    if (session?.planoId) return [];
+    return exercises.map((exercise) => ({
+      id: exercise.id,
+      label: exercise.nome,
+      group: exercise.grupoMuscular,
+      badge: exercise.global ? 'GLOBAL' : 'PERSONALIZADO',
+    }));
+  }, [exercises, plan, selectedPlan, session?.planoId]);
+  const startPlanOptions = useMemo(() => [
+    { value: '', label: 'Treino avulso', description: 'Escolher exercícios durante a sessão' },
+    ...plans.map((entry) => ({
+      value: entry.id,
+      label: entry.nome,
+      description: `${entry.itens.length} exercícios`,
+      badge: 'PLANO',
+    })),
+  ], [plans]);
   const selectedPlanItem = plan?.itens.find((item) => item.exercicioId === selectedExerciseId);
   const sessionIsActive = session !== null && session.finalizadoEm === null;
+
+  useEffect(() => {
+    if (!availableExercises.some((exercise) => exercise.id === selectedExerciseId)) {
+      setSelectedExerciseId(availableExercises[0]?.id ?? '');
+    }
+  }, [availableExercises, selectedExerciseId]);
+
+  useEffect(() => {
+    if (!session || !selectedExerciseId) return;
+    const lastSet = session.exercicios
+      .find((entry) => entry.exercicioId === selectedExerciseId)
+      ?.series.at(-1);
+    setWeight(lastSet ? String(lastSet.cargaKg) : '');
+    setReps(lastSet ? String(lastSet.repeticoes) : '10');
+  }, [session?.exercicios, selectedExerciseId]);
 
   function startRest(seconds: number) {
     if (seconds <= 0) return;
@@ -195,6 +232,7 @@ export function SessionPage() {
         planoId: selectedPlanId || null,
         dataReferencia: localDateString(),
       });
+      setCompletionDismissed(false);
       setActiveSessionId(created.id);
       await loadSession(created.id);
       notify('Treino iniciado. Faça sua primeira série.', 'success');
@@ -216,7 +254,6 @@ export function SessionPage() {
         ...(rpe !== '' ? { rpe: Number(rpe) } : {}),
       });
       await loadSession(session.id);
-      setWeight('');
       setRpe('');
       const restSeconds = selectedPlanItem?.descansoSegOverride ?? profile?.descansoPadraoSeg ?? 90;
       startRest(restSeconds);
@@ -237,6 +274,7 @@ export function SessionPage() {
         cargaKg: Number(form.get('editWeight')),
         repeticoes: Number(form.get('editReps')),
         ...(form.get('editRpe') !== '' ? { rpe: Number(form.get('editRpe')) } : {}),
+        limparRpe: form.get('editRpe') === '',
       });
       setEditingSet(null);
       await loadSession(session.id);
@@ -257,8 +295,8 @@ export function SessionPage() {
     }
   }
 
-  async function finishWorkout() {
-    if (!session || !window.confirm('Finalizar este treino? Você não poderá editar as séries depois.')) return;
+  async function finishWorkout(skipConfirmation = false) {
+    if (!session || (!skipConfirmation && !window.confirm('Finalizar este treino? Depois, não será possível adicionar ou remover séries.'))) return;
     setFinishing(true);
     try {
       const finished = await kovrApi.finishSession(session.id);
@@ -270,6 +308,24 @@ export function SessionPage() {
       notify(error instanceof Error ? error.message : 'Não foi possível finalizar o treino.', 'error');
     } finally {
       setFinishing(false);
+    }
+  }
+
+  async function deleteWorkout() {
+    if (!session) return;
+    setDeletingSession(true);
+    try {
+      await kovrApi.deleteSession(session.id);
+      if (getActiveSessionId() === session.id) clearActiveSessionId();
+      skipRest();
+      setSession(null);
+      setPlan(null);
+      setDeleteDialogOpen(false);
+      notify('Treino apagado. O histórico e os indicadores serão atualizados.', 'success');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Não foi possível apagar o treino.', 'error');
+    } finally {
+      setDeletingSession(false);
     }
   }
 
@@ -293,17 +349,19 @@ export function SessionPage() {
           <span className="eyebrow">SESSÃO DE TREINO</span>
           <h2>O próximo passo é seu.</h2>
           <p>Você pode começar sem plano e escolher exercícios durante a sessão.</p>
-          <div className="form-field session-start-select">
-            <label htmlFor="start-plan">PLANO DE TREINO</label>
-            <select id="start-plan" className="form-control" value={selectedPlanId} onChange={(event) => {
-              const nextPlanId = event.target.value;
-              setSelectedPlanId(nextPlanId);
-              const nextExerciseId = plans.find((entry) => entry.id === nextPlanId)?.itens[0]?.exercicioId;
-              if (nextExerciseId) setSelectedExerciseId(nextExerciseId);
-            }}>
-              <option value="">Treino avulso</option>
-              {plans.map((entry) => <option value={entry.id} key={entry.id}>{entry.nome}</option>)}
-            </select>
+          <div className="session-start-select">
+            <SearchableSelect
+              id="start-plan"
+              label="PLANO DE TREINO"
+              value={selectedPlanId}
+              options={startPlanOptions}
+              onChange={(nextPlanId) => {
+                setSelectedPlanId(nextPlanId);
+                const nextExerciseId = plans.find((entry) => entry.id === nextPlanId)?.itens[0]?.exercicioId;
+                if (nextExerciseId) setSelectedExerciseId(nextExerciseId);
+              }}
+              placeholder="Buscar um plano"
+            />
           </div>
           <button type="button" className="btn btn-primary" onClick={() => void beginSession()}><Play size={15} /> Iniciar treino</button>
         </section>
@@ -352,10 +410,39 @@ export function SessionPage() {
           {expectedSets !== undefined && <div><strong>{String(expectedSets).padStart(2, '0')}</strong><span>SÉRIES PLANEJADAS</span></div>}
         </div>
         {expectedSets !== undefined && <div className="progress-track"><span style={{ width: `${Math.min(100, (totalSets / Math.max(1, expectedSets)) * 100)}%` }} /></div>}
-        <button type="button" className="btn btn-danger btn-small" disabled={finishing} onClick={() => void finishWorkout()}>
-          <Flag size={14} /> {finishing ? 'Finalizando...' : 'Finalizar treino'}
-        </button>
+        <div className="session-progress-actions">
+          <button type="button" className="btn btn-danger btn-small" disabled={finishing} onClick={() => void finishWorkout()}>
+            <Flag size={14} /> {finishing ? 'Finalizando...' : 'Finalizar treino'}
+          </button>
+          <button type="button" className="btn btn-outline btn-small" onClick={() => setDeleteDialogOpen(true)}>
+            <Trash2 size={14} /> Apagar treino
+          </button>
+        </div>
       </div>
+
+      {plan?.itens.length && !completionDismissed && plan.itens.every((item) => {
+        const targetForExercise = plan.itens
+          .filter((plannedItem) => plannedItem.exercicioId === item.exercicioId)
+          .reduce((sum, plannedItem) => sum + plannedItem.seriesAlvo, 0);
+        const recorded = session.exercicios.find((entry) => entry.exercicioId === item.exercicioId)?.series.length ?? 0;
+        return recorded >= targetForExercise;
+      }) && (
+        <section className="plan-complete-card panel">
+          <div>
+            <span className="eyebrow">METAS DO PLANO CONCLUÍDAS</span>
+            <h2>Treino completo. Finalizar agora?</h2>
+            <p>Você atingiu as séries planejadas. Pode finalizar ou continuar adicionando séries extras.</p>
+          </div>
+          <div className="plan-complete-actions">
+            <button type="button" className="btn btn-primary" disabled={finishing} onClick={() => void finishWorkout(true)}>
+              <Flag size={14} /> {finishing ? 'Finalizando...' : 'Finalizar treino'}
+            </button>
+            <button type="button" className="btn btn-outline" onClick={() => setCompletionDismissed(true)}>
+              Continuar adicionando
+            </button>
+          </div>
+        </section>
+      )}
 
       {restTimer && remaining > 0 && (
         <section className="rest-timer panel" aria-live="polite">
@@ -380,13 +467,20 @@ export function SessionPage() {
             <span className="badge badge-ice"><Activity size={12} /> ATIVO</span>
           </div>
           <form onSubmit={(event) => void addSet(event)}>
-            <div className="form-field">
-              <label htmlFor="set-exercise">Exercício</label>
-              <select id="set-exercise" className="form-control" required value={selectedExerciseId} onChange={(event) => setSelectedExerciseId(event.target.value)}>
-                <option value="" disabled>Selecione um exercício</option>
-                {availableExercises.map((exercise) => <option value={exercise.id} key={exercise.id}>{exercise.name} · {exercise.group}</option>)}
-              </select>
-            </div>
+            <SearchableSelect
+              id="set-exercise"
+              label="Exercício"
+              value={selectedExerciseId}
+              options={availableExercises.map((exercise) => ({
+                value: exercise.id,
+                label: exercise.label,
+                description: exercise.group,
+                badge: exercise.badge,
+              }))}
+              onChange={setSelectedExerciseId}
+              placeholder="Buscar por nome ou grupo"
+              className="form-field"
+            />
             <div className="set-form-numbers">
               <div className="form-field">
                 <label htmlFor="set-weight">Carga <span>(kg)</span></label>
@@ -481,6 +575,20 @@ export function SessionPage() {
               <button type="submit" className="btn btn-primary">Salvar série</button>
             </div>
           </form>
+        </Dialog>
+      )}
+      {deleteDialogOpen && (
+        <Dialog
+          title="Apagar treino?"
+          description="A sessão em andamento e todas as séries registradas serão removidas."
+          onClose={() => setDeleteDialogOpen(false)}
+        >
+          <div className="form-actions">
+            <button type="button" className="btn btn-outline" onClick={() => setDeleteDialogOpen(false)}>Cancelar</button>
+            <button type="button" className="btn btn-danger" disabled={deletingSession} onClick={() => void deleteWorkout()}>
+              {deletingSession ? 'Apagando...' : 'Apagar treino'}
+            </button>
+          </div>
         </Dialog>
       )}
     </>

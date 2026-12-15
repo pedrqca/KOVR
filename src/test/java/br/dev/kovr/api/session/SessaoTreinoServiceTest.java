@@ -2,8 +2,10 @@ package br.dev.kovr.api.session;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 
@@ -69,6 +71,48 @@ class SessaoTreinoServiceTest {
 
         assertEquals(new BigDecimal("1100.00"), response.volumeTotal());
         assertNotNull(response.finalizadoEm());
+    }
+
+    @Test
+    void deleteRemovesOwnedSession() {
+        var user = mock(Usuario.class);
+        when(user.getId()).thenReturn(userId);
+        when(currentUserProvider.getCurrentUser()).thenReturn(user);
+        when(sessaoRepository.findByIdAndUsuarioId(session.getId(), userId)).thenReturn(Optional.of(session));
+
+        service.delete(session.getId());
+
+        verify(sessaoRepository).delete(session);
+    }
+
+    @Test
+    void updateSetOnFinishedSessionRecalculatesStoredVolume() {
+        var sessionId = session.getId();
+        session.finish(new BigDecimal("150.00"));
+        var user = mock(Usuario.class);
+        when(user.getId()).thenReturn(userId);
+        when(currentUserProvider.getCurrentUser()).thenReturn(user);
+        when(sessaoRepository.findByIdAndUsuarioId(sessionId, userId)).thenReturn(Optional.of(session));
+        var exercise = new Exercicio(null, "Supino", "Peito", null);
+        var editedSet = new RegistroSerie(session, exercise, 1, new BigDecimal("10.00"), 10,
+                new BigDecimal("6.0"));
+        var otherSet = new RegistroSerie(session, exercise, 2, new BigDecimal("10.00"), 5, null);
+        when(serieRepository.findByIdAndSessaoId(editedSet.getId(), sessionId)).thenReturn(Optional.of(editedSet));
+        when(serieRepository.findAllBySessaoId(sessionId)).thenReturn(List.of(editedSet, otherSet));
+
+        var response = service.updateSet(sessionId, editedSet.getId(),
+                new SessionDtos.UpdateSetRequest(new BigDecimal("20.00"), 8, new BigDecimal("8.5"), false));
+
+        assertEquals(new BigDecimal("20.00"), response.cargaKg());
+        assertEquals(8, response.repeticoes());
+        assertEquals(new BigDecimal("8.5"), response.rpe());
+        assertEquals(new BigDecimal("210.00"), session.getVolumeTotal());
+
+        var cleared = service.updateSet(sessionId, editedSet.getId(),
+                new SessionDtos.UpdateSetRequest(null, null, null, true));
+
+        assertNull(cleared.rpe());
+        assertEquals(new BigDecimal("210.00"), session.getVolumeTotal());
     }
 
     @Test

@@ -59,7 +59,11 @@ public class SessaoTreino {
     public boolean isFinished() { return finalizadoEm != null; }
 
     public void finish(BigDecimal volumeTotal) {
-        this.volumeTotal = volumeTotal;
+        updateVolumeTotal(volumeTotal);
         this.finalizadoEm = Instant.now();
+    }
+
+    public void updateVolumeTotal(BigDecimal volumeTotal) {
+        this.volumeTotal = volumeTotal;
     }
 }
