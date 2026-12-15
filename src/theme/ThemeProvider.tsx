@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { PropsWithChildren } from 'react';
 import { kovrApi } from '../api/kovrApi';
 import type { ThemePreference, UserProfile } from '../types/api';
+import { useAuth } from '../auth/AuthContext';
 
 interface ThemeContextValue {
   theme: ThemePreference;
@@ -20,6 +21,7 @@ function storedTheme(): ThemePreference {
 }
 
 export function ThemeProvider({ children }: PropsWithChildren) {
+  const { isAuthenticated, isInitializing: isAuthInitializing } = useAuth();
   const [theme, setTheme] = useState<ThemePreference>(storedTheme);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -46,23 +48,39 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   }, [theme]);
 
   useEffect(() => {
+    if (isAuthInitializing) return;
+    if (!isAuthenticated) {
+      setProfile(null);
+      setSyncError(null);
+      setIsLoading(false);
+      return;
+    }
+
+    let active = true;
+    setIsLoading(true);
     kovrApi.getMe()
       .then((user) => {
+        if (!active) return;
         setProfile(user);
         applyTheme(user.temaPreferido);
         setSyncError(null);
       })
       .catch(() => {
+        if (!active) return;
         setSyncError('Preferências não sincronizadas. Verifique a conexão com a API.');
       })
-      .finally(() => setIsLoading(false));
-  }, [applyTheme]);
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => { active = false; };
+  }, [applyTheme, isAuthenticated, isAuthInitializing]);
 
   const toggleTheme = useCallback(async () => {
     const previous = theme;
     const next = previous === 'DARK' ? 'LIGHT' : 'DARK';
     applyTheme(next);
     setSyncError(null);
+    if (!isAuthenticated) return;
     try {
       const user = await kovrApi.updateMe({ temaPreferido: next });
       setProfile(user);
@@ -70,7 +88,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
       applyTheme(previous);
       setSyncError('Não foi possível salvar o tema. A alteração foi desfeita.');
     }
-  }, [applyTheme, theme]);
+  }, [applyTheme, isAuthenticated, theme]);
 
   const value = useMemo(() => ({
     theme, profile, isLoading, syncError, toggleTheme, refreshProfile,

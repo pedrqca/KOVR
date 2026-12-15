@@ -1,5 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { AuthPage } from './auth/AuthPage';
+import { useAuth } from './auth/AuthContext';
 import { AppShell } from './components/AppShell';
+import { LoadingState } from './components/LoadingState';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExercisesPage } from './pages/ExercisesPage';
 import { HistoryPage } from './pages/HistoryPage';
@@ -7,15 +10,30 @@ import { PlansPage } from './pages/PlansPage';
 import { SessionPage } from './pages/SessionPage';
 
 export function App() {
+  const { isAuthenticated, isInitializing } = useAuth();
+  const location = useLocation();
+
+  if (isInitializing) return <LoadingState label="Preparando seu espaço de treino..." />;
+
   return (
     <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="plans" element={<PlansPage />} />
-        <Route path="session" element={<SessionPage />} />
-        <Route path="exercises" element={<ExercisesPage />} />
-        <Route path="history" element={<HistoryPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+      <Route
+        path="/login"
+        element={isAuthenticated
+          ? <Navigate to="/" replace />
+          : <AuthPage />}
+      />
+      <Route element={isAuthenticated
+        ? <Outlet />
+        : <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />}>
+        <Route element={<AppShell />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="plans" element={<PlansPage />} />
+          <Route path="session" element={<SessionPage />} />
+          <Route path="exercises" element={<ExercisesPage />} />
+          <Route path="history" element={<HistoryPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
       </Route>
     </Routes>
   );

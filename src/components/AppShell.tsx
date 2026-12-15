@@ -1,7 +1,9 @@
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, CalendarDays, Dumbbell, LayoutDashboard, Moon, NotebookTabs, Sun } from 'lucide-react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Activity, CalendarDays, Dumbbell, LayoutDashboard, LogOut, Moon, NotebookTabs, Sun } from 'lucide-react';
 import { KovrLogoMark } from './KovrLogoMark';
 import { useTheme } from '../theme/ThemeProvider';
+import { useAuth } from '../auth/AuthContext';
+import { useToast } from './ToastProvider';
 
 const navigation = [
   { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
@@ -21,9 +23,22 @@ const pageNames: Record<string, string> = {
 
 export function AppShell() {
   const { theme, toggleTheme, syncError } = useTheme();
+  const { user, logout } = useAuth();
+  const { notify } = useToast();
   const location = useLocation();
+  const navigate = useNavigate();
   const pageName = pageNames[location.pathname] ?? 'KOVR';
   const ThemeIcon = theme === 'DARK' ? Sun : Moon;
+
+  const handleLogout = async () => {
+    const result = await logout();
+    if (result.serverRevoked) {
+      notify('Sessão encerrada com segurança.', 'success');
+    } else {
+      notify('Você saiu neste dispositivo, mas não foi possível revogar o token no servidor.', 'error');
+    }
+    navigate('/login', { replace: true });
+  };
 
   return (
     <div className="app-shell">
@@ -55,7 +70,7 @@ export function AppShell() {
           </div>
           <div className="sidebar-version">
             <span className="status-dot" />
-            <span>FASE 01 · TREINO LOCAL</span>
+            <span>FASE 02 · CONTA ATIVA</span>
           </div>
         </div>
       </aside>
@@ -76,6 +91,11 @@ export function AppShell() {
             <button type="button" className="theme-toggle" onClick={() => void toggleTheme()} aria-label={theme === 'DARK' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'DARK' ? 'Ativar tema claro' : 'Ativar tema escuro'}>
               <ThemeIcon size={17} />
               <span>{theme === 'DARK' ? 'Escuro' : 'Claro'}</span>
+            </button>
+            <span className="current-user-email" title={user?.email}>{user?.email}</span>
+            <button type="button" className="logout-button" onClick={() => void handleLogout()} aria-label="Sair da conta" title="Sair da conta">
+              <LogOut size={17} />
+              <span>Sair</span>
             </button>
             <div className="avatar-mark">
               <img src="/kovr-logo.png" alt="Logo KOVR" />

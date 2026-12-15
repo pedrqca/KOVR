@@ -1,7 +1,25 @@
 import type { ProblemDetail } from '../types/api';
+import type { UserProfile } from '../types/api';
+import {
+  clearSession,
+  getAccessToken,
+  getRefreshToken,
+  notifySessionExpired,
+  notifySessionUpdated,
+  setStoredUser,
+  setTokens,
+} from '../auth/authStorage';
 
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '');
 const API_ROOT = `${configuredBase ?? ''}/api/v1`;
+const PUBLIC_AUTH_ROUTES = new Set(['/auth/login', '/auth/register', '/auth/refresh']);
+let refreshPromise: Promise<string> | null = null;
+
+interface AuthTokensResponse {
+  accessToken: string;
+  refreshToken: string;
+  usuario?: UserProfile;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -70,25 +88,110 @@ async function toApiError(response: Response): Promise<ApiError> {
   );
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
+function authRoute(path: string): string {
+  return path.split('?')[0];
+}
+
+function isPublicAuthRoute(path: string): boolean {
+  return PUBLIC_AUTH_ROUTES.has(authRoute(path));
+}
+
+function isAuthRoute(path: string): boolean {
+  return authRoute(path).startsWith('/auth/');
+}
+
+async function sendRequest(path: string, init: RequestInit | undefined, accessToken: string | null): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set('Accept', 'application/json');
+  if (init?.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (!isPublicAuthRoute(path) && accessToken) {
+    headers.set('Authorization', `Bearer ${accessToken}`);
+  } else if (isPublicAuthRoute(path) || !accessToken) {
+    headers.delete('Authorization');
+  }
+
   try {
-    response = await fetch(`${API_ROOT}${path}`, {
-      ...init,
-      headers: {
-        Accept: 'application/json',
-        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-        ...init?.headers,
-      },
-    });
+    return await fetch(`${API_ROOT}${path}`, { ...init, headers });
   } catch {
     throw new ApiError(0, 'API indisponível', 'Não foi possível conectar ao servidor KOVR.', {}, null);
   }
+}
 
+async function performTokenRefresh(): Promise<string> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) {
+    throw new ApiError(401, 'Sessão expirada', 'Entre novamente para continuar.', {}, null);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_ROOT}/auth/refresh`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+    throw new ApiError(0, 'API indisponível', 'Não foi possível renovar a sessão.', {}, null);
+  }
+  if (!response.ok) throw await toApiError(response);
+  const tokens = await response.json() as AuthTokensResponse;
+  if (typeof tokens.accessToken !== 'string' || typeof tokens.refreshToken !== 'string') {
+    throw new ApiError(500, 'Resposta inválida', 'A API retornou tokens inválidos.', {}, null);
+  }
+  setTokens({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
+  if (tokens.usuario) setStoredUser(tokens.usuario);
+  notifySessionUpdated();
+  return tokens.accessToken;
+}
+
+async function getRefreshedAccessToken(): Promise<string> {
+  if (!refreshPromise) refreshPromise = performTokenRefresh();
+  const currentRefresh = refreshPromise;
+  try {
+    return await currentRefresh;
+  } finally {
+    if (refreshPromise === currentRefresh) refreshPromise = null;
+  }
+}
+
+function expireLocalSession(): void {
+  clearSession();
+  notifySessionExpired('Sua sessão expirou. Entre novamente para continuar.');
+}
+
+async function readResponse<T>(response: Response): Promise<T> {
   if (!response.ok) throw await toApiError(response);
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   return (text ? JSON.parse(text) as T : undefined as T);
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const publicAuthRoute = isPublicAuthRoute(path);
+  const tokenUsed = publicAuthRoute ? null : getAccessToken();
+  let response = await sendRequest(path, init, tokenUsed);
+
+  if (response.status === 401 && !isAuthRoute(path)) {
+    const latestToken = getAccessToken();
+    if (latestToken && latestToken !== tokenUsed) {
+      response = await sendRequest(path, init, latestToken);
+      if (response.status !== 401) return readResponse<T>(response);
+    }
+
+    try {
+      const accessToken = await getRefreshedAccessToken();
+      const retryResponse = await sendRequest(path, init, accessToken);
+      if (retryResponse.status === 401) throw await toApiError(retryResponse);
+      return readResponse<T>(retryResponse);
+    } catch (error) {
+      expireLocalSession();
+      throw error;
+    }
+  }
+
+  return readResponse<T>(response);
 }
 
 export const apiClient = {
