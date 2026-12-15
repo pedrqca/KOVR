@@ -1,11 +1,14 @@
 package br.dev.kovr.api.auth;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.dev.kovr.api.common.BusinessRuleException;
 import br.dev.kovr.api.config.SecurityConfig;
 import br.dev.kovr.api.user.TemaPreferido;
 import br.dev.kovr.api.user.UserDtos;
@@ -93,6 +96,42 @@ class AuthControllerTest {
                                 {"refreshToken":"refresh"}
                                 """))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void forgotPasswordReturnsNeutralAcceptedResponse() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"anyone@kovr.dev"}
+                                """))
+                .andExpect(status().isAccepted())
+                .andExpect(content().string(""));
+    }
+
+    @Test
+    void resetPasswordReturnsNoContent() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","novaSenha":"nova-senha-segura"}
+                                """))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void resetPasswordReturnsProblemDetailForInvalidToken() throws Exception {
+        doThrow(new BusinessRuleException(
+                "O link de redefinição é inválido, expirou ou já foi utilizado."))
+                .when(authService).resetPassword(any());
+
+        mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","novaSenha":"nova-senha-segura"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
     }
 
     private AuthDtos.AuthResponse authResponse() {

@@ -12,7 +12,13 @@ import {
 
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '');
 const API_ROOT = `${configuredBase ?? ''}/api/v1`;
-const PUBLIC_AUTH_ROUTES = new Set(['/auth/login', '/auth/register', '/auth/refresh']);
+const PUBLIC_AUTH_ROUTES = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+]);
 let refreshPromise: Promise<string> | null = null;
 
 interface AuthTokensResponse {

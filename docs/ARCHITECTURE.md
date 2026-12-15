@@ -46,7 +46,8 @@ src/
 │       └── db/migration/
 │           ├── V1__init_schema.sql
 │           ├── V2__seed_default_data.sql
-│           └── V3__add_auth_and_refresh_tokens.sql
+│           ├── V3__add_auth_and_refresh_tokens.sql
+│           └── V4__add_password_reset_tokens.sql
 └── test/java/br/dev/kovr/api/
     ├── auth/AuthControllerTest.java
     ├── exercise/ExercicioControllerTest.java
@@ -60,7 +61,7 @@ Há também `docker-compose.yml` para o banco e `.gitignore` para artefatos loca
 | Pacote/camada | Responsabilidade |
 |---|---|
 | `config` | CORS, metadados OpenAPI, cadeia stateless Spring Security e providers do usuário atual (`AuthenticatedCurrentUserProvider` e `DefaultCurrentUserProvider` condicional). |
-| `auth` | Registro, login, rotação e revogação de refresh tokens; assinatura e validação de JWT. |
+| `auth` | Registro, login, rotação/revogação de refresh tokens, redefinição segura de senha; assinatura e validação de JWT. |
 | `common` | Exceções de domínio, conversão centralizada de erros em `ProblemDetail` e `PageResponse<T>`. O envelope de paginação existe, mas ainda não é usado pelos endpoints. |
 | `user` | Preferências e consulta/atualização do usuário atual. |
 | `exercise` | Catálogo global e exercícios personalizados. |
@@ -84,6 +85,7 @@ Todas as tabelas usam chave primária `UUID`. O schema está em `src/main/resour
 |---|---|
 | `users` / `Usuario` | Usuário e preferências (`tema_preferido`: `DARK` ou `LIGHT`; `descanso_padrao_seg`) e hash BCrypt opcional da senha. `email` é único; o descanso aceita de 0 a 3600 segundos. |
 | `refresh_tokens` / `RefreshToken` | Refresh tokens guardados somente como hash SHA-256, com expiração e revogação; pertencem a um usuário e são removidos em cascata. Cada refresh válido é revogado antes da emissão de um novo par de tokens. |
+| `password_reset_tokens` / `PasswordResetToken` | Tokens de redefinição guardados somente como hash SHA-256, com expiração e uso único; pertencem a um usuário e são removidos em cascata. Uma nova solicitação invalida tokens anteriores ainda ativos. |
 | `exercises` / `Exercicio` | `usuario_id` pode ser `NULL`: significa exercício global. Um UUID preenchido identifica exercício personalizado e seu proprietário. Referência ao usuário com `ON DELETE CASCADE`. Índice `(usuario_id, nome)`. |
 | `workout_plans` / `PlanoTreino` | Cada plano pertence a um usuário (`N:1`); usuário pode possuir vários planos (`1:N`). Índice em `usuario_id`. Nome obrigatório e timestamps de criação/atualização. |
 | `workout_plan_items` / `ItemPlanoTreino` | Cada item referencia um plano (`N:1`) e um exercício (`N:1`). A ordem e a quantidade de séries devem ser positivas; `(plano_id, ordem)` é único; o descanso opcional aceita de 0 a 3600 segundos. Remover o plano apaga seus itens (`CASCADE`); remover exercício usado é impedido (`RESTRICT`). |
@@ -126,7 +128,7 @@ Os endpoints recebem e retornam DTOs declarados como `record`, agrupados em `Use
 
 ### Flyway e evolução do schema
 
-Flyway aplica `V1__init_schema.sql` e `V2__seed_default_data.sql`; Hibernate está em modo `validate`. Cada alteração estrutural deve ser uma nova migration versionada e revisada junto com o código que a exige.
+Flyway aplica `V1__init_schema.sql` a `V4__add_password_reset_tokens.sql`; Hibernate está em modo `validate`. Cada alteração estrutural deve ser uma nova migration versionada e revisada junto com o código que a exige.
 
 **Implicação:** não editar migrations já aplicadas em ambientes compartilhados, pois o Flyway controla checksums e os outros ambientes podem já ter executado aquele conteúdo. Para corrigir ou ampliar schema/dados, criar uma nova migration. A seed atual é inserida uma vez na instalação inicial; futuras alterações em catálogo precisam de uma estratégia explícita de seed/atualização idempotente, sem duplicar ou sobrescrever dados de usuários.
 
@@ -140,7 +142,7 @@ Flyway aplica `V1__init_schema.sql` e `V2__seed_default_data.sql`; Hibernate est
 
 ## 5. Mapa de endpoints da API (`/api/v1`)
 
-Os endpoints de negócio exigem `Authorization: Bearer <accessToken>`. Registro, login, refresh, logout, saúde e documentação OpenAPI são públicos. Payloads são JSON; os campos obrigatórios e limites são descritos pelas validações dos DTOs. Códigos abaixo listam os resultados esperados principais; erros conhecidos seguem o `ProblemDetail` da seção anterior.
+Os endpoints de negócio exigem `Authorization: Bearer <accessToken>`. Registro, login, refresh, logout, solicitação/redefinição de senha, saúde e documentação OpenAPI são públicos. Payloads são JSON; os campos obrigatórios e limites são descritos pelas validações dos DTOs. Códigos abaixo listam os resultados esperados principais; erros conhecidos seguem o `ProblemDetail` da seção anterior.
 
 | Método e rota | Responsabilidade / parâmetros e payload principal | Respostas principais |
 |---|---|---|
@@ -148,6 +150,8 @@ Os endpoints de negócio exigem `Authorization: Bearer <accessToken>`. Registro,
 | `POST /auth/login` | Autenticar `email` e `senha`. | `200` com access e refresh tokens; `401` credenciais inválidas |
 | `POST /auth/refresh` | Validar `refreshToken`, revogá-lo e emitir um novo par de tokens. | `200`; `401` token inválido, expirado ou revogado |
 | `POST /auth/logout` | Revogar o `refreshToken` informado; operação idempotente. | `204` |
+| `POST /auth/forgot-password` | Solicitar link de redefinição com `email`; retorna resposta neutra caso o usuário exista ou não. | `202` |
+| `POST /auth/reset-password` | Trocar senha com `token` e `novaSenha`; consome o token e revoga refresh tokens ativos da conta. | `204`, `400` validação/token malformado, `409` token inválido, expirado ou usado |
 | `GET /users/me` | Consultar perfil e preferências do usuário atual. | `200` |
 | `PATCH /users/me` | Atualizar `temaPreferido` e/ou `descansoPadraoSeg` (0–3600). Ao menos um campo. | `200`, `400` validação, `409` payload sem campos |
 | `GET /exercises` | Listar exercícios globais e do usuário atual. | `200` |
@@ -179,7 +183,9 @@ Spring Security opera sem sessão; somente `/api/v1/auth/**`, `/actuator/health`
 
 Registro e login usam email normalizado e senha BCrypt. O access token JWT usa o UUID do usuário como subject e tem duração padrão de 15 minutos. Refresh tokens aleatórios têm validade padrão de 30 dias, são persistidos apenas como SHA-256, rotacionados no refresh e revogados no logout. Ajuste `KOVR_JWT_SECRET` com uma chave Base64 de ao menos 256 bits em produção, além de `KOVR_ACCESS_TOKEN_TTL_MS` e `KOVR_REFRESH_TOKEN_TTL_MS`; o segredo configurado por padrão é somente para desenvolvimento local.
 
-`CurrentUserProvider` permanece a dependência dos services, sem aceitar `usuarioId` dos clientes. A migration `V3` adiciona o hash de senha anulável e a tabela de refresh tokens; a conta seed não ganha credencial automaticamente. A Fase 2 está coberta pelos testes dos endpoints de autenticação e pelos testes de controller protegidos com usuário autenticado.
+Recuperação usa tokens aleatórios com validade padrão de 20 minutos, persistidos apenas como SHA-256 e consumidos atomicamente uma única vez. `KOVR_PASSWORD_RESET_TOKEN_TTL_MS` ajusta a validade e `KOVR_FRONTEND_BASE_URL` define a origem do link. `PasswordResetMailer` abstrai a entrega; os perfis `local`, `dev` e `test` usam `LogPasswordResetMailer` para expor link/token no log. Perfis não locais devem fornecer um mailer real.
+
+`CurrentUserProvider` permanece a dependência dos services, sem aceitar `usuarioId` dos clientes. A migration `V3` adiciona o hash de senha anulável e a tabela de refresh tokens; `V4` adiciona tokens de redefinição. A conta seed não ganha credencial automaticamente. A Fase 2 está coberta pelos testes dos endpoints de autenticação e pelos testes de controller protegidos com usuário autenticado.
 
 ### Fase 3 — preparação para aplicativo mobile
 

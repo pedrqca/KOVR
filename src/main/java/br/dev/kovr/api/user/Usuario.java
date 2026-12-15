@@ -53,4 +53,5 @@ public class Usuario {
     public Instant getCriadoEm() { return criadoEm; }
     public void setTemaPreferido(TemaPreferido temaPreferido) { this.temaPreferido = temaPreferido; }
     public void setDescansoPadraoSeg(int descansoPadraoSeg) { this.descansoPadraoSeg = descansoPadraoSeg; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 }
