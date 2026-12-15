@@ -7,9 +7,11 @@ import { localDateString } from '../api/dates';
 import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { FormFieldError } from '../components/FormFieldError';
 import { LoadingState } from '../components/LoadingState';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../components/ToastProvider';
+import { numericFieldError, setFieldError, type FieldErrors } from '../utils/formValidation';
 import type { Exercise, SessionDetail, SessionExercise, UserProfile, WorkoutPlan, WorkoutSet } from '../types/api';
 
 const REST_TIMER_KEY = 'kovr.restTimer';
@@ -57,12 +59,14 @@ export function SessionPage() {
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('10');
   const [rpe, setRpe] = useState('');
+  const [setEntryErrors, setSetEntryErrors] = useState<FieldErrors>({});
   const [restTimer, setRestTimer] = useState<StoredRestTimer | null>(readRestTimer);
   const [remaining, setRemaining] = useState(() => {
     const timer = readRestTimer();
     return timer ? Math.max(0, Math.ceil((timer.restEndsAt - Date.now()) / 1000)) : 0;
   });
   const [editingSet, setEditingSet] = useState<WorkoutSet | null>(null);
+  const [editSetErrors, setEditSetErrors] = useState<FieldErrors>({});
   const [completionDismissed, setCompletionDismissed] = useState(false);
   const [setToDelete, setSetToDelete] = useState<WorkoutSet | null>(null);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
@@ -245,6 +249,16 @@ export function SessionPage() {
 
   async function addSet(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const nextErrors: FieldErrors = {};
+    if (!selectedExerciseId) nextErrors.exercise = 'Selecione um exercício.';
+    const weightError = numericFieldError(weight, 'Carga', { min: 0, max: 999999, step: 0.01 });
+    if (weightError) nextErrors.weight = weightError;
+    const repsError = numericFieldError(reps, 'Repetições', { min: 1, integer: true });
+    if (repsError) nextErrors.reps = repsError;
+    const rpeError = numericFieldError(rpe, 'RPE', { min: 0, max: 10, step: 0.5, optional: true });
+    if (rpeError) nextErrors.rpe = rpeError;
+    setSetEntryErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     if (!session || !selectedExerciseId) return;
     setSavingSet(true);
     try {
@@ -271,12 +285,24 @@ export function SessionPage() {
     event.preventDefault();
     if (!session || !editingSet) return;
     const form = new FormData(event.currentTarget);
+    const weightValue = String(form.get('editWeight') ?? '');
+    const repsValue = String(form.get('editReps') ?? '');
+    const rpeValue = String(form.get('editRpe') ?? '');
+    const nextErrors: FieldErrors = {};
+    const weightError = numericFieldError(weightValue, 'Carga', { min: 0, step: 0.01 });
+    if (weightError) nextErrors.weight = weightError;
+    const repsError = numericFieldError(repsValue, 'Repetições', { min: 1, integer: true });
+    if (repsError) nextErrors.reps = repsError;
+    const rpeError = numericFieldError(rpeValue, 'RPE', { min: 0, max: 10, step: 0.5, optional: true });
+    if (rpeError) nextErrors.rpe = rpeError;
+    setEditSetErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     try {
       await kovrApi.updateSet(session.id, editingSet.id, {
-        cargaKg: Number(form.get('editWeight')),
-        repeticoes: Number(form.get('editReps')),
-        ...(form.get('editRpe') !== '' ? { rpe: Number(form.get('editRpe')) } : {}),
-        limparRpe: form.get('editRpe') === '',
+        cargaKg: Number(weightValue),
+        repeticoes: Number(repsValue),
+        ...(rpeValue !== '' ? { rpe: Number(rpeValue) } : {}),
+        limparRpe: rpeValue === '',
       });
       setEditingSet(null);
       await loadSession(session.id);
@@ -325,14 +351,7 @@ export function SessionPage() {
 
   if (!session) {
     return (
-      <>
-        <div className="page-heading">
-          <div>
-            <div className="page-kicker">EM MOVIMENTO</div>
-            <h1>Comece seu treino<span className="brand-dot">.</span></h1>
-            <p>Escolha uma rotina ou registre uma sessão avulsa.</p>
-          </div>
-        </div>
+      <div className="session-start-page">
         <section className="panel session-start-panel">
           <div className="session-start-mark"><Dumbbell size={23} /></div>
           <span className="eyebrow">SESSÃO DE TREINO</span>
@@ -354,7 +373,7 @@ export function SessionPage() {
           </div>
           <button type="button" className="btn btn-primary" onClick={() => void beginSession()}><Play size={15} /> Iniciar treino</button>
         </section>
-      </>
+      </div>
     );
   }
 
@@ -461,7 +480,7 @@ export function SessionPage() {
             <div><h2>Registrar série</h2><p>Os dados ficam salvos na sessão.</p></div>
             <span className="badge badge-ice"><Activity size={12} /> ATIVO</span>
           </div>
-          <form onSubmit={(event) => void addSet(event)}>
+          <form noValidate onSubmit={(event) => void addSet(event)}>
             <SearchableSelect
               id="set-exercise"
               label="Exercício"
@@ -472,22 +491,38 @@ export function SessionPage() {
                 description: exercise.group,
                 badge: exercise.badge,
               }))}
-              onChange={setSelectedExerciseId}
+              onChange={(value) => {
+                setSelectedExerciseId(value);
+                setFieldError(setSetEntryErrors, 'exercise', value ? null : 'Selecione um exercício.', true);
+              }}
               placeholder="Buscar por nome ou grupo"
               className="form-field"
+              error={setEntryErrors.exercise}
             />
             <div className="set-form-numbers">
               <div className="form-field">
                 <label htmlFor="set-weight">Carga <span>(kg)</span></label>
-                <input id="set-weight" className="form-control numeric" required type="number" min="0" max="999999" step="0.01" value={weight} onChange={(event) => setWeight(event.target.value)} placeholder="0.00" />
+                <input id="set-weight" className="form-control numeric" required type="number" min="0" max="999999" step="0.01" aria-invalid={Boolean(setEntryErrors.weight)} aria-describedby={setEntryErrors.weight ? 'set-weight-error' : undefined} value={weight} onChange={(event) => {
+                  setWeight(event.target.value);
+                  setFieldError(setSetEntryErrors, 'weight', numericFieldError(event.target.value, 'Carga', { min: 0, max: 999999, step: 0.01 }), true);
+                }} placeholder="0.00" />
+                <div className="set-error-slot"><FormFieldError id="set-weight-error" message={setEntryErrors.weight} /></div>
               </div>
               <div className="form-field">
                 <label htmlFor="set-reps">Repetições</label>
-                <input id="set-reps" className="form-control numeric" required type="number" min="1" step="1" value={reps} onChange={(event) => setReps(event.target.value)} />
+                <input id="set-reps" className="form-control numeric" required type="number" min="1" step="1" aria-invalid={Boolean(setEntryErrors.reps)} aria-describedby={setEntryErrors.reps ? 'set-reps-error' : undefined} value={reps} onChange={(event) => {
+                  setReps(event.target.value);
+                  setFieldError(setSetEntryErrors, 'reps', numericFieldError(event.target.value, 'Repetições', { min: 1, integer: true }), true);
+                }} />
+                <div className="set-error-slot"><FormFieldError id="set-reps-error" message={setEntryErrors.reps} /></div>
               </div>
               <div className="form-field">
                 <label htmlFor="set-rpe">RPE <span>(opcional)</span></label>
-                <input id="set-rpe" className="form-control numeric" type="number" min="0" max="10" step="0.5" value={rpe} onChange={(event) => setRpe(event.target.value)} placeholder="—" />
+                <input id="set-rpe" className="form-control numeric" type="number" min="0" max="10" step="0.5" aria-invalid={Boolean(setEntryErrors.rpe)} aria-describedby={setEntryErrors.rpe ? 'set-rpe-error' : undefined} value={rpe} onChange={(event) => {
+                  setRpe(event.target.value);
+                  setFieldError(setSetEntryErrors, 'rpe', numericFieldError(event.target.value, 'RPE', { min: 0, max: 10, step: 0.5, optional: true }), true);
+                }} placeholder="—" />
+                <div className="set-error-slot"><FormFieldError id="set-rpe-error" message={setEntryErrors.rpe} /></div>
               </div>
             </div>
             {selectedPlanItem && (
@@ -496,7 +531,7 @@ export function SessionPage() {
                 <span className="target-rest">{selectedPlanItem.descansoSegOverride ?? profile?.descansoPadraoSeg ?? 90}s descanso</span>
               </div>
             )}
-            <button type="submit" className="btn btn-primary submit-set-btn" disabled={savingSet || !selectedExerciseId}>
+            <button type="submit" className="btn btn-primary submit-set-btn" disabled={savingSet}>
               <Plus size={15} /> {savingSet ? 'Salvando série...' : 'Concluir série'}
             </button>
           </form>
@@ -530,7 +565,10 @@ export function SessionPage() {
                             <span className="set-rep-count">× {set.repeticoes} reps</span>
                             {set.rpe !== null && <span className="set-rpe">RPE {set.rpe}</span>}
                             <span className="set-time">{new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short' }).format(new Date(set.concluidaEm))}</span>
-                            <button type="button" className="icon-button action-icon-button set-edit-action" aria-label={`Editar série ${set.numeroSerie}`} title={`Editar série ${set.numeroSerie}`} onClick={() => setEditingSet(set)}><Pencil size={15} /></button>
+                            <button type="button" className="icon-button action-icon-button set-edit-action" aria-label={`Editar série ${set.numeroSerie}`} title={`Editar série ${set.numeroSerie}`} onClick={() => {
+                              setEditSetErrors({});
+                              setEditingSet(set);
+                            }}><Pencil size={15} /></button>
                             <button type="button" className="icon-button action-icon-button danger set-edit-action" aria-label={`Excluir série ${set.numeroSerie}`} title={`Excluir série ${set.numeroSerie}`} onClick={() => setSetToDelete(set)}><Trash2 size={15} /></button>
                           </div>
                         ))}
@@ -550,19 +588,22 @@ export function SessionPage() {
 
       {editingSet && (
         <Dialog title={`Editar série ${editingSet.numeroSerie}`} description="Atualize a carga, as repetições ou o esforço percebido." onClose={() => setEditingSet(null)}>
-          <form onSubmit={(event) => void updateSet(event)}>
+          <form noValidate onSubmit={(event) => void updateSet(event)}>
             <div className="form-grid">
               <div className="form-field">
                 <label htmlFor="edit-weight">Carga (kg)</label>
-                <input id="edit-weight" name="editWeight" className="form-control" type="number" required min="0" step="0.01" defaultValue={editingSet.cargaKg} />
+                <input id="edit-weight" name="editWeight" className="form-control" type="number" required min="0" step="0.01" aria-invalid={Boolean(editSetErrors.weight)} aria-describedby={editSetErrors.weight ? 'edit-weight-error' : undefined} defaultValue={editingSet.cargaKg} onChange={(event) => setFieldError(setEditSetErrors, 'weight', numericFieldError(event.target.value, 'Carga', { min: 0, step: 0.01 }), true)} />
+                <FormFieldError id="edit-weight-error" message={editSetErrors.weight} />
               </div>
               <div className="form-field">
                 <label htmlFor="edit-reps">Repetições</label>
-                <input id="edit-reps" name="editReps" className="form-control" type="number" required min="1" defaultValue={editingSet.repeticoes} />
+                <input id="edit-reps" name="editReps" className="form-control" type="number" required min="1" aria-invalid={Boolean(editSetErrors.reps)} aria-describedby={editSetErrors.reps ? 'edit-reps-error' : undefined} defaultValue={editingSet.repeticoes} onChange={(event) => setFieldError(setEditSetErrors, 'reps', numericFieldError(event.target.value, 'Repetições', { min: 1, integer: true }), true)} />
+                <FormFieldError id="edit-reps-error" message={editSetErrors.reps} />
               </div>
               <div className="form-field form-field-full">
                 <label htmlFor="edit-rpe">RPE <span className="optional-label">OPCIONAL</span></label>
-                <input id="edit-rpe" name="editRpe" className="form-control" type="number" min="0" max="10" step="0.5" defaultValue={editingSet.rpe ?? ''} />
+                <input id="edit-rpe" name="editRpe" className="form-control" type="number" min="0" max="10" step="0.5" aria-invalid={Boolean(editSetErrors.rpe)} aria-describedby={editSetErrors.rpe ? 'edit-rpe-error' : undefined} defaultValue={editingSet.rpe ?? ''} onChange={(event) => setFieldError(setEditSetErrors, 'rpe', numericFieldError(event.target.value, 'RPE', { min: 0, max: 10, step: 0.5, optional: true }), true)} />
+                <FormFieldError id="edit-rpe-error" message={editSetErrors.rpe} />
               </div>
             </div>
             <div className="form-actions">

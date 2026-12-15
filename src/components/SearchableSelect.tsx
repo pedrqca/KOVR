@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
+import { FormFieldError } from './FormFieldError';
 
 export interface SearchableSelectOption {
   value: string;
@@ -19,6 +20,7 @@ export function SearchableSelect({
   emptyMessage = 'Nenhum resultado encontrado.',
   className = '',
   searchable = true,
+  error,
 }: {
   id: string;
   label: string;
@@ -29,6 +31,7 @@ export function SearchableSelect({
   emptyMessage?: string;
   className?: string;
   searchable?: boolean;
+  error?: string;
 }) {
   const generatedId = useId();
   const listId = `${generatedId}-options`;
@@ -149,6 +152,8 @@ export function SearchableSelect({
               aria-autocomplete="list"
               aria-expanded={open}
               aria-controls={listId}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? `${id}-error` : undefined}
               aria-activedescendant={open && filteredOptions[activeIndex] ? `${listId}-${activeIndex}` : undefined}
               autoComplete="off"
               value={open ? query : selected?.label ?? ''}
@@ -178,6 +183,8 @@ export function SearchableSelect({
             aria-haspopup="listbox"
             aria-expanded={open}
             aria-controls={listId}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${id}-error` : undefined}
             aria-activedescendant={open && filteredOptions[activeIndex] ? `${listId}-${activeIndex}` : undefined}
             onClick={() => open ? (setOpen(false), setQuery('')) : showMenu()}
             onKeyDown={handleKeyDown}
@@ -212,6 +219,7 @@ export function SearchableSelect({
           </div>
         )}
       </div>
+      <FormFieldError id={`${id}-error`} message={error} />
     </div>
   );
 }

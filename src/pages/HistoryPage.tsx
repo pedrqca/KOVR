@@ -8,8 +8,10 @@ import { clearActiveSessionId, getActiveSessionId } from '../api/sessionStorage'
 import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { FormFieldError } from '../components/FormFieldError';
 import { LoadingState } from '../components/LoadingState';
 import { useToast } from '../components/ToastProvider';
+import { numericFieldError, setFieldError, type FieldErrors } from '../utils/formValidation';
 import type { SessionDetail, WorkoutSession, WorkoutSet } from '../types/api';
 
 const MONTHS = [
@@ -42,6 +44,7 @@ export function HistoryPage() {
   const [editingSet, setEditingSet] = useState<WorkoutSet | null>(null);
   const [savingSet, setSavingSet] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   useEffect(() => {
@@ -121,14 +124,26 @@ export function HistoryPage() {
     event.preventDefault();
     if (!selectedDetail || !editingSet) return;
     const form = new FormData(event.currentTarget);
+    const weightValue = String(form.get('historyWeight') ?? '');
+    const repsValue = String(form.get('historyReps') ?? '');
+    const rpeValue = String(form.get('historyRpe') ?? '');
+    const nextFieldErrors: FieldErrors = {};
+    const weightError = numericFieldError(weightValue, 'Carga', { min: 0, step: 0.01 });
+    if (weightError) nextFieldErrors.weight = weightError;
+    const repsError = numericFieldError(repsValue, 'Repetições', { min: 1, integer: true });
+    if (repsError) nextFieldErrors.reps = repsError;
+    const rpeError = numericFieldError(rpeValue, 'RPE', { min: 0, max: 10, step: 0.5, optional: true });
+    if (rpeError) nextFieldErrors.rpe = rpeError;
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length) return;
     setSavingSet(true);
     setEditError(null);
     try {
       const updatedSet = await kovrApi.updateSet(selectedDetail.id, editingSet.id, {
-        cargaKg: Number(form.get('historyWeight')),
-        repeticoes: Number(form.get('historyReps')),
-        ...(form.get('historyRpe') !== '' ? { rpe: Number(form.get('historyRpe')) } : {}),
-        limparRpe: form.get('historyRpe') === '',
+        cargaKg: Number(weightValue),
+        repeticoes: Number(repsValue),
+        ...(rpeValue !== '' ? { rpe: Number(rpeValue) } : {}),
+        limparRpe: rpeValue === '',
       });
       const updatedExercises = selectedDetail.exercicios.map((exercise) => ({
         ...exercise,
@@ -141,6 +156,7 @@ export function HistoryPage() {
         ? { ...entry, volumeTotal: updatedVolume }
         : entry));
       setEditingSet(null);
+      setFieldErrors({});
       notify('Série atualizada e volume recalculado.', 'success');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível atualizar a série.';
@@ -330,6 +346,7 @@ export function HistoryPage() {
                               <button type="button" className="icon-button action-icon-button history-set-action" aria-label={`Editar série ${set.numeroSerie}`} title={`Editar série ${set.numeroSerie}`} onClick={() => {
                                 setEditingSet(set);
                                 setEditError(null);
+                                setFieldErrors({});
                               }}>
                                 <Pencil size={15} />
                               </button>
@@ -353,19 +370,22 @@ export function HistoryPage() {
           onClose={() => setEditingSet(null)}
           className="dialog-history-set"
         >
-          <form onSubmit={(event) => void saveHistoricalSet(event)}>
+          <form noValidate onSubmit={(event) => void saveHistoricalSet(event)}>
             <div className="history-set-edit-grid">
               <div className="form-field">
                 <label htmlFor="history-weight">Carga (kg)</label>
-                <input id="history-weight" name="historyWeight" className="form-control" type="number" required min="0" step="0.01" defaultValue={editingSet.cargaKg} />
+                <input id="history-weight" name="historyWeight" className="form-control" type="number" required min="0" step="0.01" aria-invalid={Boolean(fieldErrors.weight)} aria-describedby={fieldErrors.weight ? 'history-weight-error' : undefined} defaultValue={editingSet.cargaKg} onChange={(event) => setFieldError(setFieldErrors, 'weight', numericFieldError(event.target.value, 'Carga', { min: 0, step: 0.01 }), true)} />
+                <FormFieldError id="history-weight-error" message={fieldErrors.weight} />
               </div>
               <div className="form-field">
                 <label htmlFor="history-reps">Repetições</label>
-                <input id="history-reps" name="historyReps" className="form-control" type="number" required min="1" defaultValue={editingSet.repeticoes} />
+                <input id="history-reps" name="historyReps" className="form-control" type="number" required min="1" aria-invalid={Boolean(fieldErrors.reps)} aria-describedby={fieldErrors.reps ? 'history-reps-error' : undefined} defaultValue={editingSet.repeticoes} onChange={(event) => setFieldError(setFieldErrors, 'reps', numericFieldError(event.target.value, 'Repetições', { min: 1, integer: true }), true)} />
+                <FormFieldError id="history-reps-error" message={fieldErrors.reps} />
               </div>
               <div className="form-field">
                 <label htmlFor="history-rpe">RPE <span className="optional-label">OPCIONAL</span></label>
-                <input id="history-rpe" name="historyRpe" className="form-control" type="number" min="0" max="10" step="0.5" defaultValue={editingSet.rpe ?? ''} />
+                <input id="history-rpe" name="historyRpe" className="form-control" type="number" min="0" max="10" step="0.5" aria-invalid={Boolean(fieldErrors.rpe)} aria-describedby={fieldErrors.rpe ? 'history-rpe-error' : undefined} defaultValue={editingSet.rpe ?? ''} onChange={(event) => setFieldError(setFieldErrors, 'rpe', numericFieldError(event.target.value, 'RPE', { min: 0, max: 10, step: 0.5, optional: true }), true)} />
+                <FormFieldError id="history-rpe-error" message={fieldErrors.rpe} />
               </div>
             </div>
             {editError && <p className="form-error editor-error">{editError}</p>}

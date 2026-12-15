@@ -5,9 +5,11 @@ import { kovrApi } from '../api/kovrApi';
 import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { FormFieldError } from '../components/FormFieldError';
 import { LoadingState } from '../components/LoadingState';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../components/ToastProvider';
+import { setFieldError, type FieldErrors } from '../utils/formValidation';
 import type { Exercise } from '../types/api';
 
 const MUSCLE_GROUPS = [
@@ -37,6 +39,7 @@ export function ExercisesPage() {
   const [selectedGroup, setSelectedGroup] = useState(MUSCLE_GROUPS[0]);
   const [saving, setSaving] = useState(false);
   const [exerciseToDelete, setExerciseToDelete] = useState<Exercise | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   useEffect(() => {
     let active = true;
@@ -70,20 +73,28 @@ export function ExercisesPage() {
   function openCreate() {
     setEditingExercise(null);
     setSelectedGroup(MUSCLE_GROUPS[0]);
+    setFieldErrors({});
     setEditorOpen(true);
   }
 
   function openEdit(exercise: Exercise) {
     setEditingExercise(exercise);
     setSelectedGroup(exercise.grupoMuscular);
+    setFieldErrors({});
     setEditorOpen(true);
   }
 
   async function saveExercise(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const nome = String(form.get('exerciseName')).trim();
+    const nextErrors: FieldErrors = {};
+    if (!nome) nextErrors.name = 'Informe o nome do exercício.';
+    if (!selectedGroup.trim()) nextErrors.group = 'Selecione um grupo muscular.';
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     const request = {
-      nome: String(form.get('exerciseName')).trim(),
+      nome,
       grupoMuscular: selectedGroup,
       descricao: String(form.get('exerciseDescription') ?? '').trim() || null,
     };
@@ -217,7 +228,7 @@ export function ExercisesPage() {
           onClose={() => setEditorOpen(false)}
           className="dialog-exercise-editor"
         >
-          <form onSubmit={(event) => void saveExercise(event)}>
+          <form noValidate onSubmit={(event) => void saveExercise(event)}>
             <div className="form-field">
               <label htmlFor="exercise-name">Nome</label>
               <input
@@ -225,19 +236,27 @@ export function ExercisesPage() {
                 name="exerciseName"
                 className="form-control"
                 required
+                aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby={fieldErrors.name ? 'exercise-name-error' : undefined}
                 maxLength={120}
                 defaultValue={editingExercise?.nome ?? ''}
                 placeholder="Ex.: Remada unilateral"
+                onChange={(event) => setFieldError(setFieldErrors, 'name', event.target.value.trim() ? null : 'Informe o nome do exercício.', true)}
               />
+              <FormFieldError id="exercise-name-error" message={fieldErrors.name} />
             </div>
             <SearchableSelect
               id="exercise-group"
               label="Grupo muscular"
               value={selectedGroup}
               options={editorGroupOptions}
-              onChange={setSelectedGroup}
+              onChange={(value) => {
+                setSelectedGroup(value);
+                setFieldError(setFieldErrors, 'group', value.trim() ? null : 'Selecione um grupo muscular.', true);
+              }}
               placeholder="Selecionar grupo"
               className="form-field"
+              error={fieldErrors.group}
             />
             <div className="form-field">
               <label htmlFor="exercise-description">Descrição <span className="optional-label">OPCIONAL</span></label>

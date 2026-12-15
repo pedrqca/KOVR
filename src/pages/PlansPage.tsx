@@ -6,9 +6,11 @@ import { ApiError } from '../api/client';
 import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { FormFieldError } from '../components/FormFieldError';
 import { LoadingState } from '../components/LoadingState';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../components/ToastProvider';
+import { numericFieldError, setFieldError, type FieldErrors } from '../utils/formValidation';
 import type { CreateExerciseRequest, Exercise, PlanItemRequest, PlanRequest, UserProfile, WorkoutPlan } from '../types/api';
 
 const MUSCLE_GROUPS = ['Peito', 'Costas', 'Pernas', 'Ombros', 'Braços', 'Core / Abdômen', 'Cardio / Outro'];
@@ -219,9 +221,22 @@ function PlanEditor({
   const [creatingExercise, setCreatingExercise] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   function updateItem(key: string, patch: Partial<DraftPlanItem>) {
     setItems((current) => current.map((item) => item.key === key ? { ...item, ...patch } : item));
+    if ('exercicioId' in patch) {
+      setFieldError(setFieldErrors, `${key}.exercise`, patch.exercicioId ? null : 'Selecione um exercício.', true);
+    }
+    if (patch.seriesAlvo !== undefined) {
+      setFieldError(setFieldErrors, `${key}.series`, numericFieldError(patch.seriesAlvo, 'Séries', { min: 1, max: 30, integer: true }), true);
+    }
+    if (patch.repeticoesAlvo !== undefined) {
+      setFieldError(setFieldErrors, `${key}.repetitions`, patch.repeticoesAlvo.trim() ? null : 'Informe as repetições alvo.', true);
+    }
+    if (patch.descansoSegOverride !== undefined) {
+      setFieldError(setFieldErrors, `${key}.rest`, numericFieldError(patch.descansoSegOverride, 'Descanso', { min: 0, max: 3600, integer: true, optional: true }), true);
+    }
   }
 
   function moveItem(index: number, direction: -1 | 1) {
@@ -237,6 +252,18 @@ function PlanEditor({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    const nextFieldErrors: FieldErrors = {};
+    if (!name.trim()) nextFieldErrors.name = 'Informe o nome do plano.';
+    for (const item of items) {
+      if (!item.exercicioId) nextFieldErrors[`${item.key}.exercise`] = 'Selecione um exercício.';
+      const seriesError = numericFieldError(item.seriesAlvo, 'Séries', { min: 1, max: 30, integer: true });
+      if (seriesError) nextFieldErrors[`${item.key}.series`] = seriesError;
+      if (!item.repeticoesAlvo.trim()) nextFieldErrors[`${item.key}.repetitions`] = 'Informe as repetições alvo.';
+      const restError = numericFieldError(item.descansoSegOverride, 'Descanso', { min: 0, max: 3600, integer: true, optional: true });
+      if (restError) nextFieldErrors[`${item.key}.rest`] = restError;
+    }
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length) return;
     const request: PlanRequest = {
       nome: name.trim(),
       descricao: description.trim() || null,
@@ -269,6 +296,7 @@ function PlanEditor({
   async function submitExercise(request: CreateExerciseRequest) {
     const exercise = await onCreateExercise(request);
     setItems((current) => [...current, createDraftItem(exercise.id)]);
+    setError(null);
     setCreatingExercise(false);
   }
 
@@ -281,11 +309,15 @@ function PlanEditor({
         wide
         className="dialog-plan-editor"
       >
-        <form onSubmit={(event) => void submit(event)}>
+        <form noValidate onSubmit={(event) => void submit(event)}>
           <div className="form-grid">
             <div className="form-field">
               <label htmlFor="plan-name">Nome do plano</label>
-              <input id="plan-name" className="form-control" maxLength={120} required value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex.: Treino A · Superior" />
+              <input id="plan-name" className="form-control" maxLength={120} required aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? 'plan-name-error' : undefined} value={name} onChange={(event) => {
+                setName(event.target.value);
+                setFieldError(setFieldErrors, 'name', event.target.value.trim() ? null : 'Informe o nome do plano.', true);
+              }} placeholder="Ex.: Treino A · Superior" />
+              <FormFieldError id="plan-name-error" message={fieldErrors.name} />
             </div>
             <div className="form-field">
               <label htmlFor="plan-description">Descrição <span className="optional-label">OPCIONAL</span></label>
@@ -299,8 +331,14 @@ function PlanEditor({
               <p>Use as setas para ajustar a ordem do treino.</p>
             </div>
             <div className="editor-actions">
-              <button type="button" className="btn btn-outline btn-small" onClick={() => setCreatingExercise(true)}><Plus size={13} /> Novo exercício</button>
-              <button type="button" className="btn btn-outline btn-small" onClick={() => setItems((current) => [...current, createDraftItem(exercises[0]?.id ?? '')])}><Plus size={13} /> Adicionar</button>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => {
+                setError(null);
+                setCreatingExercise(true);
+              }}><Plus size={13} /> Novo exercício</button>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => {
+                setError(null);
+                setItems((current) => [...current, createDraftItem(exercises[0]?.id ?? '')]);
+              }}><Plus size={13} /> Adicionar</button>
             </div>
           </div>
 
@@ -321,18 +359,22 @@ function PlanEditor({
                   onChange={(exercicioId) => updateItem(item.key, { exercicioId })}
                   placeholder="Buscar por nome ou grupo"
                   className="editor-exercise-select"
+                  error={fieldErrors[`${item.key}.exercise`]}
                 />
                 <div className="form-field editor-number">
                   <label htmlFor={`series-${item.key}`}>Séries</label>
-                  <input id={`series-${item.key}`} className="form-control" type="number" min="1" max="30" required value={item.seriesAlvo} onChange={(event) => updateItem(item.key, { seriesAlvo: event.target.value })} />
+                  <input id={`series-${item.key}`} className="form-control" type="number" min="1" max="30" required aria-invalid={Boolean(fieldErrors[`${item.key}.series`])} aria-describedby={fieldErrors[`${item.key}.series`] ? `series-error-${item.key}` : undefined} value={item.seriesAlvo} onChange={(event) => updateItem(item.key, { seriesAlvo: event.target.value })} />
+                  <FormFieldError id={`series-error-${item.key}`} message={fieldErrors[`${item.key}.series`]} />
                 </div>
                 <div className="form-field editor-reps">
                   <label htmlFor={`reps-${item.key}`}>Repetições</label>
-                  <input id={`reps-${item.key}`} className="form-control" required maxLength={40} value={item.repeticoesAlvo} onChange={(event) => updateItem(item.key, { repeticoesAlvo: event.target.value })} />
+                  <input id={`reps-${item.key}`} className="form-control" required maxLength={40} aria-invalid={Boolean(fieldErrors[`${item.key}.repetitions`])} aria-describedby={fieldErrors[`${item.key}.repetitions`] ? `reps-error-${item.key}` : undefined} value={item.repeticoesAlvo} onChange={(event) => updateItem(item.key, { repeticoesAlvo: event.target.value })} />
+                  <FormFieldError id={`reps-error-${item.key}`} message={fieldErrors[`${item.key}.repetitions`]} />
                 </div>
                 <div className="form-field editor-rest">
                   <label htmlFor={`rest-${item.key}`}>Descanso s</label>
-                  <input id={`rest-${item.key}`} className="form-control" type="number" min="0" max="3600" placeholder="Padrão" value={item.descansoSegOverride} onChange={(event) => updateItem(item.key, { descansoSegOverride: event.target.value })} />
+                  <input id={`rest-${item.key}`} className="form-control" type="number" min="0" max="3600" placeholder="Padrão" aria-invalid={Boolean(fieldErrors[`${item.key}.rest`])} aria-describedby={fieldErrors[`${item.key}.rest`] ? `rest-error-${item.key}` : undefined} value={item.descansoSegOverride} onChange={(event) => updateItem(item.key, { descansoSegOverride: event.target.value })} />
+                  <FormFieldError id={`rest-error-${item.key}`} message={fieldErrors[`${item.key}.rest`]} />
                   <small className="editor-rest-hint">
                     {item.descansoSegOverride === '' ? `Usa o padrão · ${defaultRestSeconds}s` : `Configurado · ${item.descansoSegOverride}s`}
                   </small>
@@ -385,6 +427,7 @@ function ExerciseDialog({
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const groupOptions = MUSCLE_GROUPS.map((muscleGroup) => ({
     value: muscleGroup,
     label: muscleGroup,
@@ -393,10 +436,11 @@ function ExerciseDialog({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (!group) {
-      setError('Selecione um grupo muscular para o exercício.');
-      return;
-    }
+    const nextFieldErrors: FieldErrors = {};
+    if (!name.trim()) nextFieldErrors.name = 'Informe o nome do exercício.';
+    if (!group.trim()) nextFieldErrors.group = 'Selecione um grupo muscular.';
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length) return;
     setSaving(true);
     try {
       await onSave({ nome: name.trim(), grupoMuscular: group.trim(), descricao: description.trim() || null });
@@ -409,20 +453,28 @@ function ExerciseDialog({
 
   return (
     <Dialog title="Novo exercício" description="O rascunho do plano fica preservado." onClose={onClose}>
-      <form onSubmit={(event) => void submit(event)}>
+      <form noValidate onSubmit={(event) => void submit(event)}>
         <div className="form-grid">
           <div className="form-field form-field-full">
             <label htmlFor="custom-exercise-name">Nome</label>
-            <input id="custom-exercise-name" className="form-control" required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex.: Remada unilateral" />
+            <input id="custom-exercise-name" className="form-control" required maxLength={120} aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? 'custom-exercise-name-error' : undefined} value={name} onChange={(event) => {
+              setName(event.target.value);
+              setFieldError(setFieldErrors, 'name', event.target.value.trim() ? null : 'Informe o nome do exercício.', true);
+            }} placeholder="Ex.: Remada unilateral" />
+            <FormFieldError id="custom-exercise-name-error" message={fieldErrors.name} />
           </div>
           <SearchableSelect
             id="custom-exercise-group"
             label="Grupo muscular"
             value={group}
             options={groupOptions}
-            onChange={setGroup}
+            onChange={(value) => {
+              setGroup(value);
+              setFieldError(setFieldErrors, 'group', value ? null : 'Selecione um grupo muscular.', true);
+            }}
             placeholder="Selecione um grupo"
             className="form-field-full"
+            error={fieldErrors.group}
           />
           <div className="form-field form-field-full">
             <label htmlFor="custom-exercise-description">Descrição <span className="optional-label">OPCIONAL</span></label>
