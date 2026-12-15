@@ -154,6 +154,7 @@ Os endpoints de negócio exigem `Authorization: Bearer <accessToken>`. Registro,
 | `POST /auth/reset-password` | Trocar senha com `token` e `novaSenha`; consome o token e revoga refresh tokens ativos da conta. | `204`, `400` validação/token malformado, `409` token inválido, expirado ou usado |
 | `GET /users/me` | Consultar perfil e preferências do usuário atual. | `200` |
 | `PATCH /users/me` | Atualizar `temaPreferido` e/ou `descansoPadraoSeg` (0–3600). Ao menos um campo. | `200`, `400` validação, `409` payload sem campos |
+| `DELETE /users/me` | Excluir permanentemente a conta após confirmar `senhaAtual`. | `204`, `400` validação, `401` senha inválida, `409` conta seed protegida no modo sem segurança |
 | `GET /exercises` | Listar exercícios globais e do usuário atual. | `200` |
 | `POST /exercises` | Criar exercício personalizado: `nome`, `grupoMuscular`, `descricao` opcional. | `201`, `400` validação |
 | `PUT /exercises/{id}` | Atualizar `nome`, `grupoMuscular` e `descricao` de exercício personalizado próprio. Exercícios globais são somente leitura; itens de outro usuário aparecem como inexistentes. | `200`, `400`, `404`, `409` exercício global |
@@ -184,6 +185,8 @@ Spring Security opera sem sessão; somente `/api/v1/auth/**`, `/actuator/health`
 Registro e login usam email normalizado e senha BCrypt. O access token JWT usa o UUID do usuário como subject e tem duração padrão de 15 minutos. Refresh tokens aleatórios têm validade padrão de 30 dias, são persistidos apenas como SHA-256, rotacionados no refresh e revogados no logout. Ajuste `KOVR_JWT_SECRET` com uma chave Base64 de ao menos 256 bits em produção, além de `KOVR_ACCESS_TOKEN_TTL_MS` e `KOVR_REFRESH_TOKEN_TTL_MS`; o segredo configurado por padrão é somente para desenvolvimento local.
 
 Recuperação usa tokens aleatórios com validade padrão de 20 minutos, persistidos apenas como SHA-256 e consumidos atomicamente uma única vez. `KOVR_PASSWORD_RESET_TOKEN_TTL_MS` ajusta a validade e `KOVR_FRONTEND_BASE_URL` define a origem do link. `PasswordResetMailer` abstrai a entrega; os perfis `local`, `dev` e `test` usam `LogPasswordResetMailer` para expor link/token no log. Perfis não locais devem fornecer um mailer real.
+
+`DELETE /api/v1/users/me` exige a senha atual e remove permanentemente a conta. Os `set_logs` das sessões próprias e `workout_plan_items` dos planos próprios são removidos primeiro para liberar as FKs `ON DELETE RESTRICT` dos exercícios personalizados; em seguida, a exclusão do usuário aciona as cascatas de planos, sessões e tokens. Exercícios personalizados são filtrados por `usuario_id`, preservando o catálogo global (`usuario_id IS NULL`). A conta seed (`local@kovr.dev` / `kovr.default-user-id`) é protegida quando a segurança está desabilitada.
 
 `CurrentUserProvider` permanece a dependência dos services, sem aceitar `usuarioId` dos clientes. A migration `V3` adiciona o hash de senha anulável e a tabela de refresh tokens; `V4` adiciona tokens de redefinição. A conta seed não ganha credencial automaticamente. A Fase 2 está coberta pelos testes dos endpoints de autenticação e pelos testes de controller protegidos com usuário autenticado.
 

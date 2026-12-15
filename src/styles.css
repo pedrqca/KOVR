@@ -186,6 +186,23 @@ h1, h2, h3, p { margin-top: 0; }
   transition: 150ms ease;
 }
 .logout-button:hover { border-color: rgb(228 125 125 / 0.3); background: rgb(228 125 125 / 0.08); color: var(--error-text); }
+.account-delete-trigger {
+  display: inline-flex;
+  min-height: 35px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid rgb(228 125 125 / 0.2);
+  border-radius: 8px;
+  background: rgb(228 125 125 / 0.045);
+  padding: 0 10px;
+  color: var(--error-text);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+  transition: 150ms ease;
+}
+.account-delete-trigger:hover { border-color: rgb(228 125 125 / 0.48); background: rgb(228 125 125 / 0.1); }
 .current-user-email { max-width: 180px; overflow: hidden; color: var(--text-faint); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .avatar-mark { display: grid; width: 34px; height: 34px; overflow: hidden; place-items: center; border: 1px solid rgb(113 61 89 / 0.55); border-radius: 9px; background: var(--kovr-plum); box-shadow: 0 3px 12px rgb(113 61 89 / 0.24); }
 .avatar-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -392,6 +409,12 @@ select.form-control { cursor: pointer; }
 .dialog-wide { width: min(100%, 790px); }
 .dialog-plan-editor, .dialog-history-set { border-top: 3px solid var(--kovr-plum); }
 .dialog-warning { width: min(100%, 448px); max-height: min(85vh, 700px); max-height: min(85dvh, 700px); border-top: 3px solid var(--kovr-plum); }
+.dialog-account-delete { width: min(100%, 470px); }
+.account-delete-warning { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: start; gap: 12px; border: 1px solid rgb(228 125 125 / 0.2); border-radius: 10px; background: rgb(228 125 125 / 0.045); padding: 13px; }
+.account-delete-icon { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgb(228 125 125 / 0.3); border-radius: 10px; background: rgb(228 125 125 / 0.09); color: var(--error-text); }
+.account-delete-warning .eyebrow { color: var(--error-text); }
+.account-delete-warning p { margin: 6px 0 0; color: var(--text-muted); font-size: 10px; line-height: 1.65; }
+.account-delete-form { margin-top: 18px; }
 .dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 20px; }
 .dialog-heading h2 { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 28px; }
 .dialog-heading p { margin: 5px 0 0; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
@@ -617,6 +640,8 @@ select.form-control { cursor: pointer; }
   .theme-toggle span, .current-user-email, .avatar-mark { display: none; }
   .logout-button { width: 40px; min-height: 40px; padding: 0; }
   .logout-button span { display: none; }
+  .account-delete-trigger { width: 40px; min-height: 40px; padding: 0; }
+  .account-delete-trigger span { display: none; }
   .page-content { padding: 27px 16px calc(104px + env(safe-area-inset-bottom)); }
   .page-content:has(.session-start-page) {
     display: flex;

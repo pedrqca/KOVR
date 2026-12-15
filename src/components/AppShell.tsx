@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, CalendarDays, Dumbbell, LayoutDashboard, LogOut, Moon, NotebookTabs, Sun } from 'lucide-react';
+import { Activity, CalendarDays, Dumbbell, LayoutDashboard, LogOut, Moon, NotebookTabs, Sun, UserRoundX } from 'lucide-react';
 import { KovrLogoMark } from './KovrLogoMark';
+import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { useTheme } from '../theme/ThemeProvider';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from './ToastProvider';
@@ -27,6 +29,7 @@ export function AppShell() {
   const { notify } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
   const pageName = pageNames[location.pathname] ?? 'KOVR';
   const ThemeIcon = theme === 'DARK' ? Sun : Moon;
 
@@ -93,6 +96,16 @@ export function AppShell() {
               <span>{theme === 'DARK' ? 'Escuro' : 'Claro'}</span>
             </button>
             <span className="current-user-email" title={user?.email}>{user?.email}</span>
+            <button
+              type="button"
+              className="account-delete-trigger"
+              onClick={() => setIsDeleteAccountOpen(true)}
+              aria-label="Excluir conta"
+              title="Excluir conta"
+            >
+              <UserRoundX size={17} />
+              <span>Excluir conta</span>
+            </button>
             <button type="button" className="logout-button" onClick={() => void handleLogout()} aria-label="Sair da conta" title="Sair da conta">
               <LogOut size={17} />
               <span>Sair</span>
@@ -116,6 +129,10 @@ export function AppShell() {
           </NavLink>
         ))}
       </nav>
+
+      {isDeleteAccountOpen && (
+        <DeleteAccountDialog onClose={() => setIsDeleteAccountOpen(false)} />
+      )}
     </div>
   );
 }

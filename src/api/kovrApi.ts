@@ -19,6 +19,7 @@ export const kovrApi = {
   getMe: () => apiClient.get<UserProfile>('/users/me'),
   updateMe: (patch: Partial<Pick<UserProfile, 'temaPreferido' | 'descansoPadraoSeg'>>) =>
     apiClient.patch<UserProfile>('/users/me', patch),
+  deleteMe: (senhaAtual: string) => apiClient.delete('/users/me', { senhaAtual }),
 
   getExercises: () => apiClient.get<Exercise[]>('/exercises'),
   createExercise: (request: CreateExerciseRequest) =>

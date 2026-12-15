@@ -32,6 +32,7 @@ interface AuthContextValue {
   signIn: (email: string, senha: string) => Promise<void>;
   register: (email: string, senha: string) => Promise<void>;
   logout: () => Promise<LogoutResult>;
+  accountDeleted: () => void;
   clearSessionNotice: () => void;
 }
 
@@ -116,6 +117,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return result;
   }, []);
 
+  const accountDeleted = useCallback(() => {
+    clearSession();
+    setUser(null);
+    setIsAuthenticated(false);
+    setSessionNotice('Sua conta foi excluída. Você pode criar uma nova conta quando quiser.');
+  }, []);
+
   const clearSessionNotice = useCallback(() => setSessionNotice(null), []);
 
   const value = useMemo(() => ({
@@ -126,6 +134,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     signIn,
     register,
     logout,
+    accountDeleted,
     clearSessionNotice,
   }), [
     isInitializing,
@@ -135,6 +144,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     signIn,
     register,
     logout,
+    accountDeleted,
     clearSessionNotice,
   ]);
 

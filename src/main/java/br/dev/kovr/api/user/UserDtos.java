@@ -2,6 +2,8 @@ package br.dev.kovr.api.user;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public final class UserDtos {
     private UserDtos() {}
@@ -15,4 +17,6 @@ public final class UserDtos {
             return temaPreferido == null && descansoPadraoSeg == null;
         }
     }
+
+    public record DeleteAccountRequest(@NotBlank @Size(max = 72) String senhaAtual) {}
 }
