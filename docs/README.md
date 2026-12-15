@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../public/banner.svg" alt="KOVR — Disciplina gera progresso." width="100%" />
+  <img src="public/banner.svg" alt="KOVR — Sem ruído. Só treino." width="100%" />
 </p>
 
 <p align="center">
@@ -60,7 +60,7 @@ A navegação é responsiva para desktop e mobile, com cinco áreas: **Visão ge
 ## Arquitetura
 
 <p align="center">
-  <img src="../public/architecture.svg" alt="Arquitetura do KOVR: cliente web React consome a API Spring Boot em /api/v1, que persiste no PostgreSQL com migrations Flyway" width="100%" />
+  <img src="public/architecture.svg" alt="Arquitetura do KOVR: cliente web React consome a API Spring Boot em /api/v1, que persiste no PostgreSQL com migrations Flyway" width="100%" />
 </p>
 
 - A API é versionada em `/api/v1` e documentada com **SpringDoc OpenAPI** (Swagger UI).
@@ -73,7 +73,7 @@ A navegação é responsiva para desktop e mobile, com cinco áreas: **Visão ge
 ## Roadmap
 
 <p align="center">
-  <img src="../public/roadmap.svg" alt="Roadmap do KOVR em três fases: API e web, autenticação com JWT, sincronização para mobile" width="100%" />
+  <img src="public/roadmap.svg" alt="Roadmap do KOVR em três fases: API e web, autenticação com JWT, sincronização para mobile" width="100%" />
 </p>
 
 - [x] **Fase 1:** API REST em `/api/v1` sem autenticação (`CurrentUserProvider` com usuário padrão local) e aplicação web em React, TypeScript, Vite e Tailwind CSS com temas escuro e claro
@@ -87,7 +87,7 @@ A navegação é responsiva para desktop e mobile, com cinco áreas: **Visão ge
 A interface segue a identidade **Plum Tech**: uma base grafite sóbria, o plum como assinatura da marca e o gelo reservado para o que está em andamento, como progresso, status ativo e cronômetro.
 
 <p align="center">
-  <img src="../public/palette.svg" alt="Paleta Plum Tech: Plum, Graphite, Steel, Cloud e Ice" width="100%" />
+  <img src="public/palette.svg" alt="Paleta Plum Tech: Plum, Graphite, Steel, Cloud e Ice" width="100%" />
 </p>
 
 | Token | Hex | Papel na interface |
@@ -103,7 +103,7 @@ A interface segue a identidade **Plum Tech**: uma base grafite sóbria, o plum c
 - **Barlow Condensed:** títulos, números, cargas e indicadores
 - **Archivo:** textos, rótulos e formulários
 
-A marca e o favicon oficiais estão em [`kovr-logo.png`](../public/kovr-logo.png).
+A marca e o favicon oficiais estão em [`kovr-logo.png`](public/kovr-logo.png).
 
 ---
 
@@ -183,6 +183,6 @@ npm run dev
 ---
 
 <p align="center">
-  <img src="../public/kovr-logo.png" alt="Logo KOVR" width="56" /><br/>
-  <strong>Disciplina gera progresso.</strong>
+  <img src="public/kovr-logo.png" alt="Logo KOVR" width="56" /><br/>
+  <strong>Sem ruído. Só treino.</strong>
 </p>

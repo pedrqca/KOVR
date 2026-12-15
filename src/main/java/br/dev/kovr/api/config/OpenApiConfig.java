@@ -12,6 +12,6 @@ public class OpenApiConfig {
         return new OpenAPI().info(new Info()
                 .title("KOVR API")
                 .version("v1")
-                .description("API de acompanhamento de treinos. Disciplina gera progresso."));
+                .description("API de acompanhamento de treinos. Sem ruído. Só treino."));
     }
 }

@@ -101,7 +101,7 @@ export function DashboardPage() {
     <>
       <div className="page-heading">
         <div>
-          <div className="page-kicker">SEU PROGRESSO, SEM RUÍDO</div>
+          <div className="page-kicker">SEM RUÍDO. SÓ TREINO.</div>
           <h1>Bom treino<span className="brand-dot">.</span></h1>
           <p>{todayLabel} · Um passo consistente vale mais que um plano perfeito.</p>
         </div>

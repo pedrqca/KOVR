@@ -32,7 +32,7 @@ export function AppShell() {
           <KovrLogoMark size={44} />
           <span>
             <strong>KOVR<span className="brand-dot">.</span></strong>
-            <small>DISCIPLINA GERA PROGRESSO</small>
+            <small>SEM RUÍDO. SÓ TREINO.</small>
           </span>
         </NavLink>
 
@@ -50,7 +50,7 @@ export function AppShell() {
         <div className="sidebar-bottom">
           <div className="sidebar-mantra">
             <span className="eyebrow">CONSTÂNCIA ACIMA DE TUDO</span>
-            <p>O progresso é construído uma série por vez.</p>
+            <p>Sem ruído. Só treino.</p>
             <div className="mantra-line"><span /></div>
           </div>
           <div className="sidebar-version">
@@ -69,7 +69,7 @@ export function AppShell() {
           <div className="topbar-context">
             <span className="eyebrow">{pageName}</span>
             <span className="topbar-separator">/</span>
-            <span className="topbar-caption">DISCIPLINA GERA PROGRESSO</span>
+            <span className="topbar-caption">SEM RUÍDO. SÓ TREINO.</span>
           </div>
           <div className="topbar-actions">
             {syncError && <span className="api-warning" title={syncError}><span className="warning-dot" /> API offline</span>}
