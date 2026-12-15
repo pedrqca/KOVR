@@ -1,7 +1,9 @@
 package br.dev.kovr.api.config;
 
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -12,6 +14,9 @@ public class OpenApiConfig {
         return new OpenAPI().info(new Info()
                 .title("KOVR API")
                 .version("v1")
-                .description("API de acompanhamento de treinos. Sem ruído. Só treino."));
+                .description("API de acompanhamento de treinos. Sem ruído. Só treino."))
+                .components(new Components().addSecuritySchemes("BearerAuth",
+                        new SecurityScheme().type(SecurityScheme.Type.HTTP)
+                                .scheme("bearer").bearerFormat("JWT")));
     }
 }

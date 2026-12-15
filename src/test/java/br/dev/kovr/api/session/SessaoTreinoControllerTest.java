@@ -7,21 +7,32 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.dev.kovr.api.auth.JwtService;
+import br.dev.kovr.api.config.SecurityConfig;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 
 @WebMvcTest(SessaoTreinoController.class)
+@AutoConfigureMockMvc
+@Import(SecurityConfig.class)
+@WithMockUser
 class SessaoTreinoControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
     @MockitoBean
     private SessaoTreinoService sessaoService;
+
+    @MockitoBean
+    private JwtService jwtService;
 
     @Test
     void postWithoutBodyStartsSessionWithDefaultRequest() throws Exception {

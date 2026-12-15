@@ -77,7 +77,7 @@ A navegação é responsiva para desktop e mobile, com cinco áreas: **Visão ge
 </p>
 
 - [x] **Fase 1:** API REST em `/api/v1` sem autenticação (`CurrentUserProvider` com usuário padrão local) e aplicação web em React, TypeScript, Vite e Tailwind CSS com temas escuro e claro
-- [ ] **Fase 2:** autenticação com Spring Security e JWT (access + refresh token) e isolamento multiusuário
+- [x] **Fase 2:** autenticação com Spring Security e JWT (access + refresh token) e isolamento multiusuário
 - [ ] **Fase 3:** idempotência em operações de escrita, paginação via `PageResponse<T>` e sincronização preparada para o aplicativo mobile
 
 ---

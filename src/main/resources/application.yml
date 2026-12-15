@@ -38,6 +38,12 @@ management:
 kovr:
   default-user-id: ${KOVR_DEFAULT_USER_ID:00000000-0000-0000-0000-000000000001}
   business-timezone: ${KOVR_BUSINESS_TIMEZONE:America/Sao_Paulo}
+  security:
+    enabled: ${KOVR_SECURITY_ENABLED:true}
+    jwt:
+      secret: ${KOVR_JWT_SECRET:Y29udHJvbC1sb2NhbC1zZWNyZXQta2V5LWZvci1rb3ZyLTIwMjYtYjMy}
+      access-token-ttl-ms: ${KOVR_ACCESS_TOKEN_TTL_MS:900000}
+      refresh-token-ttl-ms: ${KOVR_REFRESH_TOKEN_TTL_MS:2592000000}
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

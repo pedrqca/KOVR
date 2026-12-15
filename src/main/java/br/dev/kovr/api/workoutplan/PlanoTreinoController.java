@@ -1,6 +1,7 @@
 package br.dev.kovr.api.workoutplan;
 
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/workout-plans")
+@SecurityRequirement(name = "BearerAuth")
 public class PlanoTreinoController {
     private final PlanoTreinoService planoService;
 

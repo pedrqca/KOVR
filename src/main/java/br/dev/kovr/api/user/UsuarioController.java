@@ -1,5 +1,6 @@
 package br.dev.kovr.api.user;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/users/me")
+@SecurityRequirement(name = "BearerAuth")
 public class UsuarioController {
     private final UsuarioService usuarioService;
 

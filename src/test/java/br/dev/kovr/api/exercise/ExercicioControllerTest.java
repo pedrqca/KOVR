@@ -7,24 +7,45 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.dev.kovr.api.auth.JwtService;
+import br.dev.kovr.api.config.SecurityConfig;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.test.context.support.WithAnonymousUser;
 
 @WebMvcTest(ExercicioController.class)
+@AutoConfigureMockMvc
+@Import(SecurityConfig.class)
+@WithMockUser
 class ExercicioControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
     @MockitoBean
     private ExercicioService exercicioService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @Test
+    @WithAnonymousUser
+    void protectedRouteRequiresAuthentication() throws Exception {
+        mockMvc.perform(get("/api/v1/exercises"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
 
     @Test
     void createReturnsCreated() throws Exception {

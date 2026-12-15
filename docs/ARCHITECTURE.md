@@ -9,6 +9,8 @@ O KOVR acompanha treinos de academia: catálogo de exercícios, planos, sessões
 | Java | 21 | Linguagem da aplicação; DTOs usam `record` e as implementações usam `UUID`, `BigDecimal`, `LocalDate` e `Instant`. |
 | Spring Boot | 3.4.3 | Inicialização e configuração da aplicação e integração dos starters. |
 | Spring Web | Gerenciada pelo Spring Boot | Controllers REST e serialização JSON. |
+| Spring Security | Gerenciada pelo Spring Boot | Autenticação stateless por JWT e proteção das rotas da API. |
+| JJWT | 0.12.6 | Assinatura e validação de access tokens JWT. |
 | Spring Data JPA / Hibernate | Gerenciados pelo Spring Boot | Persistência das entidades e consultas aos repositórios. |
 | Jakarta Validation | Gerenciada pelo Spring Boot | Validação de payloads com anotações como `@NotBlank`, `@Min` e `@Digits`. |
 | PostgreSQL | 16 Alpine no Compose | Banco relacional usado pela aplicação. |
@@ -34,6 +36,7 @@ src/
 │   │   ├── KovrApiApplication.java
 │   │   ├── common/
 │   │   ├── config/
+│   │   ├── auth/
 │   │   ├── user/
 │   │   ├── exercise/
 │   │   ├── workoutplan/
@@ -42,8 +45,10 @@ src/
 │       ├── application.yml
 │       └── db/migration/
 │           ├── V1__init_schema.sql
-│           └── V2__seed_default_data.sql
+│           ├── V2__seed_default_data.sql
+│           └── V3__add_auth_and_refresh_tokens.sql
 └── test/java/br/dev/kovr/api/
+    ├── auth/AuthControllerTest.java
     ├── exercise/ExercicioControllerTest.java
     └── session/
         ├── SessaoTreinoControllerTest.java
@@ -54,7 +59,8 @@ Há também `docker-compose.yml` para o banco e `.gitignore` para artefatos loca
 
 | Pacote/camada | Responsabilidade |
 |---|---|
-| `config` | CORS de desenvolvimento (`WebConfig`), metadados OpenAPI (`OpenApiConfig`) e abstração do usuário atual (`CurrentUserProvider` e `DefaultCurrentUserProvider`). |
+| `config` | CORS, metadados OpenAPI, cadeia stateless Spring Security e providers do usuário atual (`AuthenticatedCurrentUserProvider` e `DefaultCurrentUserProvider` condicional). |
+| `auth` | Registro, login, rotação e revogação de refresh tokens; assinatura e validação de JWT. |
 | `common` | Exceções de domínio, conversão centralizada de erros em `ProblemDetail` e `PageResponse<T>`. O envelope de paginação existe, mas ainda não é usado pelos endpoints. |
 | `user` | Preferências e consulta/atualização do usuário atual. |
 | `exercise` | Catálogo global e exercícios personalizados. |
@@ -76,14 +82,15 @@ Todas as tabelas usam chave primária `UUID`. O schema está em `src/main/resour
 
 | Tabela / entidade | Relacionamentos e regras |
 |---|---|
-| `users` / `Usuario` | Usuário e preferências (`tema_preferido`: `DARK` ou `LIGHT`; `descanso_padrao_seg`). `email` é único; o descanso aceita de 0 a 3600 segundos. |
+| `users` / `Usuario` | Usuário e preferências (`tema_preferido`: `DARK` ou `LIGHT`; `descanso_padrao_seg`) e hash BCrypt opcional da senha. `email` é único; o descanso aceita de 0 a 3600 segundos. |
+| `refresh_tokens` / `RefreshToken` | Refresh tokens guardados somente como hash SHA-256, com expiração e revogação; pertencem a um usuário e são removidos em cascata. Cada refresh válido é revogado antes da emissão de um novo par de tokens. |
 | `exercises` / `Exercicio` | `usuario_id` pode ser `NULL`: significa exercício global. Um UUID preenchido identifica exercício personalizado e seu proprietário. Referência ao usuário com `ON DELETE CASCADE`. Índice `(usuario_id, nome)`. |
 | `workout_plans` / `PlanoTreino` | Cada plano pertence a um usuário (`N:1`); usuário pode possuir vários planos (`1:N`). Índice em `usuario_id`. Nome obrigatório e timestamps de criação/atualização. |
 | `workout_plan_items` / `ItemPlanoTreino` | Cada item referencia um plano (`N:1`) e um exercício (`N:1`). A ordem e a quantidade de séries devem ser positivas; `(plano_id, ordem)` é único; o descanso opcional aceita de 0 a 3600 segundos. Remover o plano apaga seus itens (`CASCADE`); remover exercício usado é impedido (`RESTRICT`). |
 | `workout_sessions` / `SessaoTreino` | Pertence a um usuário (`N:1`) e pode referenciar um plano opcional (`N:1`). A exclusão do plano preserva a sessão e limpa `plano_id` (`SET NULL`). `data_referencia` é obrigatória; o índice `(usuario_id, data_referencia)` atende ao histórico. `volume_total` começa em zero e não pode ser negativo; o horário de término não pode anteceder o início. |
 | `set_logs` / `RegistroSerie` | Cada série pertence a uma sessão e referencia um exercício (`N:1` em ambos). Exclusão da sessão apaga suas séries (`CASCADE`); exercício em uso não pode ser apagado (`RESTRICT`). Carga é `NUMERIC(8,2)`, repetições e número da série são positivos, RPE opcional fica entre 0 e 10. Índice `(sessao_id, exercicio_id)`. |
 
-O catálogo inicial da `V2` cria o usuário local `local@kovr.dev` e 15 exercícios globais (`usuario_id = NULL`), distribuídos entre Peito, Costas, Pernas, Ombros e Braços. A consulta do catálogo retorna exercícios globais e os pertencentes ao usuário atual. Ao criar exercício pela API, o service sempre atribui o usuário fornecido por `CurrentUserProvider`.
+O catálogo inicial da `V2` cria o usuário local `local@kovr.dev` e 15 exercícios globais (`usuario_id = NULL`), distribuídos entre Peito, Costas, Pernas, Ombros e Braços. A migration `V3` deixa `password_hash` anulável para preservar esse seed, que não possui senha e não pode autenticar até uma credencial ser definida. A consulta do catálogo retorna exercícios globais e os pertencentes ao usuário atual. Ao criar exercício pela API, o service sempre atribui o usuário fornecido por `CurrentUserProvider`.
 
 ### Cálculos de treino
 
@@ -93,11 +100,11 @@ O catálogo inicial da `V2` cria o usuário local `local@kovr.dev` e 15 exercíc
 
 ## 4. Decisões arquiteturais e implicações
 
-### Usuário padrão sem login na Fase 1
+### Identidade autenticada e fallback local
 
-`CurrentUserProvider` é a abstração consumida pelos services. `DefaultCurrentUserProvider` lê `kovr.default-user-id` (padrão `00000000-0000-0000-0000-000000000001`) e carrega o registro correspondente em `UsuarioRepository`. Assim, mesmo sem autenticação, os dados de planos, sessões e exercícios personalizados já pertencem a um usuário. Não há Spring Security, login ou JWT nesta versão.
+`CurrentUserProvider` é a abstração consumida pelos services. Com `kovr.security.enabled=true` (padrão), `AuthenticatedCurrentUserProvider` obtém o UUID do subject do JWT verificado e carrega o registro em `UsuarioRepository`. `DefaultCurrentUserProvider` só é registrado se `kovr.security.enabled=false`; ele lê `kovr.default-user-id` (padrão `00000000-0000-0000-0000-000000000001`) para desenvolvimento/testes sem segurança.
 
-**Implicação:** a seleção atual é global para a instância e não fornece isolamento entre pessoas que compartilham a API. Para a Fase 2, adicionar Spring Security e uma cadeia stateless de filtros; implementar login e emissão de access token JWT e refresh token; validar assinatura, expiração e revogação/rotação do refresh token; e criar uma implementação autenticada de `CurrentUserProvider` que obtenha o UUID do principal autenticado e carregue o `Usuario`. Configurar o provider padrão apenas para desenvolvimento ou torná-lo condicional, e ativar a implementação autenticada nos ambientes protegidos. Mantida a interface, os services não precisam receber `userId` em parâmetros nem ser refatorados para obter a identidade. As consultas ainda devem sempre filtrar pelo proprietário; JWT identifica o usuário, mas não substitui autorização.
+**Implicação:** a identidade é validada pelo backend e não pode ser escolhida pelo payload do cliente. As consultas ainda devem filtrar pelo proprietário; JWT identifica o usuário, mas não substitui autorização. O seed `local@kovr.dev` é preservado sem senha e não deve ser compartilhado como uma conta autenticável de produção.
 
 ### UUID como identificador primário
 
@@ -133,10 +140,14 @@ Flyway aplica `V1__init_schema.sql` e `V2__seed_default_data.sql`; Hibernate est
 
 ## 5. Mapa de endpoints da API (`/api/v1`)
 
-Todos os endpoints estão sem autenticação nesta fase e operam no usuário padrão. Payloads são JSON; os campos obrigatórios e limites são descritos pelas validações dos DTOs. Códigos abaixo listam os resultados esperados principais; erros conhecidos seguem o `ProblemDetail` da seção anterior.
+Os endpoints de negócio exigem `Authorization: Bearer <accessToken>`. Registro, login, refresh, logout, saúde e documentação OpenAPI são públicos. Payloads são JSON; os campos obrigatórios e limites são descritos pelas validações dos DTOs. Códigos abaixo listam os resultados esperados principais; erros conhecidos seguem o `ProblemDetail` da seção anterior.
 
 | Método e rota | Responsabilidade / parâmetros e payload principal | Respostas principais |
 |---|---|---|
+| `POST /auth/register` | Criar conta com `email` e `senha` (8–72 caracteres); senha é armazenada com BCrypt. | `201` com tokens e dados básicos do usuário; `400` validação; `409` email existente |
+| `POST /auth/login` | Autenticar `email` e `senha`. | `200` com access e refresh tokens; `401` credenciais inválidas |
+| `POST /auth/refresh` | Validar `refreshToken`, revogá-lo e emitir um novo par de tokens. | `200`; `401` token inválido, expirado ou revogado |
+| `POST /auth/logout` | Revogar o `refreshToken` informado; operação idempotente. | `204` |
 | `GET /users/me` | Consultar perfil e preferências do usuário atual. | `200` |
 | `PATCH /users/me` | Atualizar `temaPreferido` e/ou `descansoPadraoSeg` (0–3600). Ao menos um campo. | `200`, `400` validação, `409` payload sem campos |
 | `GET /exercises` | Listar exercícios globais e do usuário atual. | `200` |
@@ -162,15 +173,13 @@ O catálogo global (`usuario_id = NULL`) não pode ser alterado ou removido. Par
 
 ## 6. Roteiro de evolução
 
-### Fase 2 — autenticação e multiusuário
+### Fase 2 — autenticação e multiusuário (implementada)
 
-1. Adicionar `spring-boot-starter-security` e definir `SecurityFilterChain` sem sessão, protegendo a API e permitindo somente rotas públicas necessárias (por exemplo, login e refresh).
-2. Definir o fluxo de credenciais e login; a entidade `Usuario` atual tem email e preferências, mas não tem senha. Adicionar armazenamento seguro de credenciais ou associar um provedor de identidade, sem guardar senha em texto puro.
-3. Implementar emissão e validação de access JWT de curta duração e refresh token de maior duração, com persistência/revogação ou rotação do refresh token. Transportar refresh tokens de acordo com as capacidades e segurança de cada cliente.
-4. Implementar uma nova implementação autenticada de `CurrentUserProvider` que leia a identidade validada do principal do Spring Security, converta-a para UUID e busque o `Usuario`. Tornar `DefaultCurrentUserProvider` exclusivo para ambiente local/dev ou substituir seu registro como bean por configuração de ambiente.
-5. Manter a interface `CurrentUserProvider` e os services usando-a; evitar aceitar `usuarioId` dos payloads. Verificar que todas as consultas e mutações continuam escopadas pelo usuário autenticado.
-6. Planejar migrations para contas, credenciais e refresh tokens, e decidir como migrar/vincular dados hoje associados ao usuário local padrão. Não reutilizar o usuário seed como identidade de todos em produção.
-7. Testar autenticação, autorização entre usuários, expiração, refresh/rotação e respostas `401`/`403`; configurar CORS de produção separadamente das origens locais atuais.
+Spring Security opera sem sessão; somente `/api/v1/auth/**`, `/actuator/health`, Swagger UI e OpenAPI são públicos, e as demais rotas `/api/v1/**` exigem JWT Bearer válido. A configuração CORS mantém as origens locais `localhost` e `127.0.0.1`; ambientes de produção devem configurar suas origens permitidas. O esquema `BearerAuth` está disponível no Swagger UI.
+
+Registro e login usam email normalizado e senha BCrypt. O access token JWT usa o UUID do usuário como subject e tem duração padrão de 15 minutos. Refresh tokens aleatórios têm validade padrão de 30 dias, são persistidos apenas como SHA-256, rotacionados no refresh e revogados no logout. Ajuste `KOVR_JWT_SECRET` com uma chave Base64 de ao menos 256 bits em produção, além de `KOVR_ACCESS_TOKEN_TTL_MS` e `KOVR_REFRESH_TOKEN_TTL_MS`; o segredo configurado por padrão é somente para desenvolvimento local.
+
+`CurrentUserProvider` permanece a dependência dos services, sem aceitar `usuarioId` dos clientes. A migration `V3` adiciona o hash de senha anulável e a tabela de refresh tokens; a conta seed não ganha credencial automaticamente. A Fase 2 está coberta pelos testes dos endpoints de autenticação e pelos testes de controller protegidos com usuário autenticado.
 
 ### Fase 3 — preparação para aplicativo mobile
 
