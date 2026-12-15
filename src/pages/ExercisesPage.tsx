@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Dumbbell, Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import { Dumbbell, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { kovrApi } from '../api/kovrApi';
-import { ApiError } from '../api/client';
+import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
@@ -21,6 +21,10 @@ const MUSCLE_GROUPS = [
 ];
 
 const groupOptions = MUSCLE_GROUPS.map((group) => ({ value: group, label: group }));
+const groupFilterOptions = [
+  { value: 'Todos', label: 'Todos os grupos' },
+  ...groupOptions,
+];
 
 export function ExercisesPage() {
   const { notify } = useToast();
@@ -33,8 +37,6 @@ export function ExercisesPage() {
   const [selectedGroup, setSelectedGroup] = useState(MUSCLE_GROUPS[0]);
   const [saving, setSaving] = useState(false);
   const [exerciseToDelete, setExerciseToDelete] = useState<Exercise | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -107,22 +109,9 @@ export function ExercisesPage() {
 
   async function deleteExercise() {
     if (!exerciseToDelete) return;
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await kovrApi.deleteExercise(exerciseToDelete.id);
-      setExercises((current) => current.filter((entry) => entry.id !== exerciseToDelete.id));
-      setExerciseToDelete(null);
-      notify('Exercício removido.', 'success');
-    } catch (error) {
-      const message = error instanceof ApiError
-        ? `${error.title}: ${error.message}`
-        : error instanceof Error ? error.message : 'Não foi possível excluir o exercício.';
-      setDeleteError(message);
-      notify(message, 'error');
-    } finally {
-      setDeleting(false);
-    }
+    await kovrApi.deleteExercise(exerciseToDelete.id);
+    setExercises((current) => current.filter((entry) => entry.id !== exerciseToDelete.id));
+    notify('Exercício removido.', 'success');
   }
 
   if (loading) return <LoadingState label="Carregando exercícios" />;
@@ -156,13 +145,16 @@ export function ExercisesPage() {
             />
           </span>
         </label>
-        <label className="form-field">
-          <span>Grupo muscular</span>
-          <select className="form-control" value={groupFilter} onChange={(event) => setGroupFilter(event.target.value)}>
-            <option value="Todos">Todos os grupos</option>
-            {MUSCLE_GROUPS.map((group) => <option key={group} value={group}>{group}</option>)}
-          </select>
-        </label>
+        <SearchableSelect
+          id="exercise-group-filter"
+          label="Grupo muscular"
+          value={groupFilter}
+          options={groupFilterOptions}
+          onChange={setGroupFilter}
+          placeholder="Todos os grupos"
+          searchable={false}
+          className="form-field"
+        />
       </section>
 
       <div className="exercise-list-summary">
@@ -185,14 +177,23 @@ export function ExercisesPage() {
               <p>{exercise.descricao || 'Sem descrição adicional.'}</p>
               {!exercise.global && (
                 <div className="exercise-card-actions">
-                  <button type="button" className="btn btn-outline btn-small" onClick={() => openEdit(exercise)}>
-                    <Edit3 size={13} /> Editar
+                  <button
+                    type="button"
+                    className="icon-button action-icon-button"
+                    aria-label={`Editar exercício ${exercise.nome}`}
+                    title={`Editar exercício ${exercise.nome}`}
+                    onClick={() => openEdit(exercise)}
+                  >
+                    <Pencil size={15} />
                   </button>
-                  <button type="button" className="btn btn-danger btn-small" onClick={() => {
-                    setDeleteError(null);
-                    setExerciseToDelete(exercise);
-                  }}>
-                    <Trash2 size={13} /> Excluir
+                  <button
+                    type="button"
+                    className="icon-button action-icon-button danger"
+                    aria-label={`Excluir exercício ${exercise.nome}`}
+                    title={`Excluir exercício ${exercise.nome}`}
+                    onClick={() => setExerciseToDelete(exercise)}
+                  >
+                    <Trash2 size={15} />
                   </button>
                 </div>
               )}
@@ -261,23 +262,15 @@ export function ExercisesPage() {
       )}
 
       {exerciseToDelete && (
-        <Dialog
+        <ConfirmWarningModal
           title="Excluir exercício?"
-          description={`Você está prestes a excluir “${exerciseToDelete.nome}”.`}
+          description="O exercício será removido dos seus dados. Se estiver em uso em planos ou séries, a API impedirá a exclusão."
+          context={exerciseToDelete.nome}
+          contextLabel="EXERCÍCIO PERSONALIZADO"
+          confirmLabel="Apagar exercício"
+          onConfirm={deleteExercise}
           onClose={() => setExerciseToDelete(null)}
-          className="dialog-exercise-delete"
-        >
-          <p className="exercise-delete-warning">
-            Um exercício utilizado em planos ou treinos registrados não pode ser removido.
-          </p>
-          {deleteError && <p className="form-error editor-error" role="alert">{deleteError}</p>}
-          <div className="form-actions">
-            <button type="button" className="btn btn-outline" onClick={() => setExerciseToDelete(null)}>Cancelar</button>
-            <button type="button" className="btn btn-danger" disabled={deleting} onClick={() => void deleteExercise()}>
-              {deleting ? 'Excluindo...' : 'Apagar exercício'}
-            </button>
-          </div>
-        </Dialog>
+        />
       )}
     </>
   );

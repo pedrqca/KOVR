@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Activity, Check, ChevronDown, Clock3, Dumbbell, Flag, Minus, Play, Plus, SkipForward, Trash2, Weight } from 'lucide-react';
+import { Activity, Check, Clock3, Dumbbell, Flag, Minus, Pencil, Play, Plus, SkipForward, Trash2, Weight } from 'lucide-react';
 import { kovrApi } from '../api/kovrApi';
 import { getActiveSessionId, clearActiveSessionId, setActiveSessionId } from '../api/sessionStorage';
 import { localDateString } from '../api/dates';
+import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
@@ -63,8 +64,9 @@ export function SessionPage() {
   });
   const [editingSet, setEditingSet] = useState<WorkoutSet | null>(null);
   const [completionDismissed, setCompletionDismissed] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deletingSession, setDeletingSession] = useState(false);
+  const [setToDelete, setSetToDelete] = useState<WorkoutSet | null>(null);
+  const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
+  const [finishDialogOpen, setFinishDialogOpen] = useState(false);
 
   const loadSession = useCallback(async (id: string) => {
     const detail = await kovrApi.getSession(id);
@@ -285,18 +287,14 @@ export function SessionPage() {
   }
 
   async function deleteSet(set: WorkoutSet) {
-    if (!session || !window.confirm(`Remover a série ${set.numeroSerie}?`)) return;
-    try {
-      await kovrApi.deleteSet(session.id, set.id);
-      await loadSession(session.id);
-      notify('Série removida.', 'success');
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Não foi possível remover a série.', 'error');
-    }
+    if (!session) return;
+    await kovrApi.deleteSet(session.id, set.id);
+    await loadSession(session.id);
+    notify('Série removida.', 'success');
   }
 
-  async function finishWorkout(skipConfirmation = false) {
-    if (!session || (!skipConfirmation && !window.confirm('Finalizar este treino? Depois, não será possível adicionar ou remover séries.'))) return;
+  async function finishWorkout() {
+    if (!session) return;
     setFinishing(true);
     try {
       const finished = await kovrApi.finishSession(session.id);
@@ -304,8 +302,6 @@ export function SessionPage() {
       clearActiveSessionId();
       skipRest();
       notify(`Treino finalizado · volume ${volumeLabel(finished.volumeTotal)} kg.`, 'success');
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Não foi possível finalizar o treino.', 'error');
     } finally {
       setFinishing(false);
     }
@@ -313,20 +309,13 @@ export function SessionPage() {
 
   async function deleteWorkout() {
     if (!session) return;
-    setDeletingSession(true);
-    try {
-      await kovrApi.deleteSession(session.id);
-      if (getActiveSessionId() === session.id) clearActiveSessionId();
-      skipRest();
-      setSession(null);
-      setPlan(null);
-      setDeleteDialogOpen(false);
-      notify('Treino apagado. O histórico e os indicadores serão atualizados.', 'success');
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Não foi possível apagar o treino.', 'error');
-    } finally {
-      setDeletingSession(false);
-    }
+    await kovrApi.deleteSession(session.id);
+    if (getActiveSessionId() === session.id) clearActiveSessionId();
+    skipRest();
+    setSession(null);
+    setPlan(null);
+    setDeleteSessionDialogOpen(false);
+    notify('Treino apagado. O histórico e os indicadores serão atualizados.', 'success');
   }
 
   if (loading) return <LoadingState label="Preparando seu treino" />;
@@ -411,11 +400,17 @@ export function SessionPage() {
         </div>
         {expectedSets !== undefined && <div className="progress-track"><span style={{ width: `${Math.min(100, (totalSets / Math.max(1, expectedSets)) * 100)}%` }} /></div>}
         <div className="session-progress-actions">
-          <button type="button" className="btn btn-danger btn-small" disabled={finishing} onClick={() => void finishWorkout()}>
+          <button type="button" className="btn btn-danger btn-small" disabled={finishing} onClick={() => setFinishDialogOpen(true)}>
             <Flag size={14} /> {finishing ? 'Finalizando...' : 'Finalizar treino'}
           </button>
-          <button type="button" className="btn btn-outline btn-small" onClick={() => setDeleteDialogOpen(true)}>
-            <Trash2 size={14} /> Apagar treino
+          <button
+            type="button"
+            className="icon-button action-icon-button danger"
+            aria-label="Apagar treino ativo"
+            title="Apagar treino ativo"
+            onClick={() => setDeleteSessionDialogOpen(true)}
+          >
+            <Trash2 size={16} />
           </button>
         </div>
       </div>
@@ -434,7 +429,7 @@ export function SessionPage() {
             <p>Você atingiu as séries planejadas. Pode finalizar ou continuar adicionando séries extras.</p>
           </div>
           <div className="plan-complete-actions">
-            <button type="button" className="btn btn-primary" disabled={finishing} onClick={() => void finishWorkout(true)}>
+            <button type="button" className="btn btn-primary" disabled={finishing} onClick={() => setFinishDialogOpen(true)}>
               <Flag size={14} /> {finishing ? 'Finalizando...' : 'Finalizar treino'}
             </button>
             <button type="button" className="btn btn-outline" onClick={() => setCompletionDismissed(true)}>
@@ -452,8 +447,8 @@ export function SessionPage() {
           </div>
           <div className="timer-number">{formatClock(remaining)}</div>
           <div className="rest-controls">
-            <button type="button" className="icon-button" aria-label="Diminuir 15 segundos" onClick={() => adjustRest(-15)}><Minus size={15} /></button>
-            <button type="button" className="icon-button" aria-label="Adicionar 15 segundos" onClick={() => adjustRest(15)}><Plus size={15} /></button>
+            <button type="button" className="icon-button" aria-label="Diminuir 15 segundos" title="Diminuir 15 segundos" onClick={() => adjustRest(-15)}><Minus size={15} /></button>
+            <button type="button" className="icon-button" aria-label="Adicionar 15 segundos" title="Adicionar 15 segundos" onClick={() => adjustRest(15)}><Plus size={15} /></button>
             <button type="button" className="btn btn-outline btn-small" onClick={skipRest}><SkipForward size={14} /> Pular</button>
           </div>
           <div className="timer-progress"><span style={{ width: `${Math.min(100, Math.max(0, remaining / Math.max(1, restTimer.duration) * 100))}%` }} /></div>
@@ -535,8 +530,8 @@ export function SessionPage() {
                             <span className="set-rep-count">× {set.repeticoes} reps</span>
                             {set.rpe !== null && <span className="set-rpe">RPE {set.rpe}</span>}
                             <span className="set-time">{new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short' }).format(new Date(set.concluidaEm))}</span>
-                            <button type="button" className="icon-button set-edit-action" aria-label={`Editar série ${set.numeroSerie}`} onClick={() => setEditingSet(set)}><ChevronDown size={14} /></button>
-                            <button type="button" className="icon-button danger set-edit-action" aria-label={`Excluir série ${set.numeroSerie}`} onClick={() => void deleteSet(set)}><Trash2 size={13} /></button>
+                            <button type="button" className="icon-button action-icon-button set-edit-action" aria-label={`Editar série ${set.numeroSerie}`} title={`Editar série ${set.numeroSerie}`} onClick={() => setEditingSet(set)}><Pencil size={15} /></button>
+                            <button type="button" className="icon-button action-icon-button danger set-edit-action" aria-label={`Excluir série ${set.numeroSerie}`} title={`Excluir série ${set.numeroSerie}`} onClick={() => setSetToDelete(set)}><Trash2 size={15} /></button>
                           </div>
                         ))}
                       </div>
@@ -577,19 +572,38 @@ export function SessionPage() {
           </form>
         </Dialog>
       )}
-      {deleteDialogOpen && (
-        <Dialog
+      {setToDelete && session && (
+        <ConfirmWarningModal
+          title="Remover série?"
+          description="A série registrada será removida desta sessão."
+          context={`${groupedExercises.find((entry) => entry.series.some((set) => set.id === setToDelete.id))?.exercicioNome ?? 'Exercício'} · Série ${setToDelete.numeroSerie} · ${setToDelete.cargaKg} kg × ${setToDelete.repeticoes}`}
+          contextLabel="SÉRIE"
+          confirmLabel="Remover série"
+          onConfirm={() => deleteSet(setToDelete)}
+          onClose={() => setSetToDelete(null)}
+        />
+      )}
+      {deleteSessionDialogOpen && session && (
+        <ConfirmWarningModal
           title="Apagar treino?"
-          description="A sessão em andamento e todas as séries registradas serão removidas."
-          onClose={() => setDeleteDialogOpen(false)}
-        >
-          <div className="form-actions">
-            <button type="button" className="btn btn-outline" onClick={() => setDeleteDialogOpen(false)}>Cancelar</button>
-            <button type="button" className="btn btn-danger" disabled={deletingSession} onClick={() => void deleteWorkout()}>
-              {deletingSession ? 'Apagando...' : 'Apagar treino'}
-            </button>
-          </div>
-        </Dialog>
+          description="A sessão em andamento e todas as séries registradas serão removidas permanentemente."
+          context={`${session.dataReferencia} · ${plan?.nome ?? 'Treino avulso'} · ${totalSets} séries`}
+          contextLabel="SESSÃO"
+          confirmLabel="Apagar treino"
+          onConfirm={deleteWorkout}
+          onClose={() => setDeleteSessionDialogOpen(false)}
+        />
+      )}
+      {finishDialogOpen && session && (
+        <ConfirmWarningModal
+          title="Finalizar treino?"
+          description="O volume total será consolidado. Depois, você ainda poderá editar séries, mas não adicionar nem remover."
+          context={`${plan?.nome ?? 'Treino avulso'} · ${session.dataReferencia} · ${totalSets} séries`}
+          contextLabel="SESSÃO"
+          confirmLabel="Finalizar treino"
+          onConfirm={finishWorkout}
+          onClose={() => setFinishDialogOpen(false)}
+        />
       )}
     </>
   );

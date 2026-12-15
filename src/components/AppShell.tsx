@@ -73,7 +73,7 @@ export function AppShell() {
           </div>
           <div className="topbar-actions">
             {syncError && <span className="api-warning" title={syncError}><span className="warning-dot" /> API offline</span>}
-            <button type="button" className="theme-toggle" onClick={() => void toggleTheme()} aria-label={theme === 'DARK' ? 'Ativar tema claro' : 'Ativar tema escuro'}>
+            <button type="button" className="theme-toggle" onClick={() => void toggleTheme()} aria-label={theme === 'DARK' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'DARK' ? 'Ativar tema claro' : 'Ativar tema escuro'}>
               <ThemeIcon size={17} />
               <span>{theme === 'DARK' ? 'Escuro' : 'Claro'}</span>
             </button>

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 
@@ -18,6 +18,7 @@ export function SearchableSelect({
   placeholder = 'Buscar...',
   emptyMessage = 'Nenhum resultado encontrado.',
   className = '',
+  searchable = true,
 }: {
   id: string;
   label: string;
@@ -27,10 +28,14 @@ export function SearchableSelect({
   placeholder?: string;
   emptyMessage?: string;
   className?: string;
+  searchable?: boolean;
 }) {
   const generatedId = useId();
   const listId = `${generatedId}-options`;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const controlRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -46,6 +51,18 @@ export function SearchableSelect({
     );
   }, [options, query]);
 
+  useEffect(() => {
+    if (!open) return;
+    function handlePointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+        setOpen(false);
+        setQuery('');
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [open]);
+
   function choose(option: SearchableSelectOption) {
     onChange(option.value);
     setOpen(false);
@@ -53,7 +70,7 @@ export function SearchableSelect({
   }
 
   function updateMenuDirection() {
-    const bounds = inputRef.current?.getBoundingClientRect();
+    const bounds = controlRef.current?.getBoundingClientRect();
     if (!bounds) return;
     const maxMenuHeight = Math.min(window.innerHeight * 0.6, 320);
     const estimatedMenuHeight = filteredOptions.length
@@ -68,28 +85,50 @@ export function SearchableSelect({
     setOpensUp(availableBelow < menuHeight && bounds.top > availableBelow);
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  function showMenu() {
+    updateMenuDirection();
+    setOpen(true);
+    setQuery('');
+    setActiveIndex(Math.max(0, options.findIndex((option) => option.value === value)));
+  }
+
+  function handleKeyDown<T extends HTMLElement>(event: KeyboardEvent<T>) {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      updateMenuDirection();
-      setOpen(true);
-      setActiveIndex((index) => filteredOptions.length ? Math.min(index + 1, filteredOptions.length - 1) : 0);
+      if (!open) {
+        showMenu();
+      } else {
+        setActiveIndex((index) => filteredOptions.length ? Math.min(index + 1, filteredOptions.length - 1) : 0);
+      }
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      updateMenuDirection();
-      setOpen(true);
-      setActiveIndex((index) => Math.max(index - 1, 0));
-    } else if (event.key === 'Enter' && open && filteredOptions[activeIndex]) {
+      if (!open) {
+        showMenu();
+      } else {
+        setActiveIndex((index) => Math.max(index - 1, 0));
+      }
+    } else if ((event.key === 'Enter' || (!searchable && event.key === ' ')) && !open) {
+      event.preventDefault();
+      showMenu();
+    } else if ((event.key === 'Enter' || (!searchable && event.key === ' ')) && open && filteredOptions[activeIndex]) {
       event.preventDefault();
       choose(filteredOptions[activeIndex]);
+    } else if (event.key === 'Home' && open) {
+      event.preventDefault();
+      setActiveIndex(0);
+    } else if (event.key === 'End' && open) {
+      event.preventDefault();
+      setActiveIndex(Math.max(0, filteredOptions.length - 1));
     } else if (event.key === 'Escape') {
       setOpen(false);
       setQuery('');
+      if (!searchable) triggerRef.current?.focus();
     }
   }
 
   return (
     <div
+      ref={rootRef}
       className={`search-select ${className}`}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -99,33 +138,53 @@ export function SearchableSelect({
       }}
     >
       <label htmlFor={id}>{label}</label>
-      <div className={`search-select-control ${open ? 'search-select-open' : ''}`}>
-        <Search className="search-select-icon" size={14} aria-hidden="true" />
-        <input
-          ref={inputRef}
-          id={id}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-activedescendant={open && filteredOptions[activeIndex] ? `${listId}-${activeIndex}` : undefined}
-          autoComplete="off"
-          value={open ? query : selected?.label ?? ''}
-          placeholder={placeholder}
-          onFocus={() => {
-            updateMenuDirection();
-            setOpen(true);
-            setQuery('');
-            setActiveIndex(Math.max(0, options.findIndex((option) => option.value === value)));
-          }}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActiveIndex(0);
-            setOpen(true);
-            if (value) onChange('');
-          }}
-          onKeyDown={handleKeyDown}
-        />
+      <div ref={controlRef} className={`search-select-control ${open ? 'search-select-open' : ''}`}>
+        {searchable ? (
+          <>
+            <Search className="search-select-icon" size={14} aria-hidden="true" />
+            <input
+              ref={inputRef}
+              id={id}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={open}
+              aria-controls={listId}
+              aria-activedescendant={open && filteredOptions[activeIndex] ? `${listId}-${activeIndex}` : undefined}
+              autoComplete="off"
+              value={open ? query : selected?.label ?? ''}
+              placeholder={placeholder}
+              onFocus={() => {
+                updateMenuDirection();
+                setOpen(true);
+                setQuery('');
+                setActiveIndex(Math.max(0, options.findIndex((option) => option.value === value)));
+              }}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActiveIndex(0);
+                setOpen(true);
+                if (value) onChange('');
+              }}
+              onKeyDown={handleKeyDown}
+            />
+          </>
+        ) : (
+          <button
+            ref={triggerRef}
+            id={id}
+            type="button"
+            className="search-select-trigger"
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-activedescendant={open && filteredOptions[activeIndex] ? `${listId}-${activeIndex}` : undefined}
+            onClick={() => open ? (setOpen(false), setQuery('')) : showMenu()}
+            onKeyDown={handleKeyDown}
+          >
+            <span className="search-select-trigger-label">{selected?.label ?? placeholder}</span>
+          </button>
+        )}
         <ChevronDown className="search-select-chevron" size={14} aria-hidden="true" />
         {open && (
           <div className={`search-select-menu ${opensUp ? 'search-select-menu-up' : ''}`} id={listId} role="listbox" aria-label={`${label} opções`}>
@@ -139,6 +198,8 @@ export function SearchableSelect({
                 key={option.value}
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => setActiveIndex(index)}
+                onFocus={() => setActiveIndex(index)}
+                onKeyDown={handleKeyDown}
                 onClick={() => choose(option)}
               >
                 <span className="search-select-option-copy">

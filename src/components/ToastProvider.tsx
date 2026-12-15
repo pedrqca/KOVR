@@ -35,7 +35,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
           <div className={`toast toast-${toast.tone}`} key={toast.id} role="status">
             {toast.tone === 'success' ? <Check size={17} /> : <CircleAlert size={17} />}
             <span>{toast.message}</span>
-            <button type="button" className="icon-button" aria-label="Fechar aviso" onClick={() => dismiss(toast.id)}>
+            <button type="button" className="icon-button" aria-label="Fechar aviso" title="Fechar aviso" onClick={() => dismiss(toast.id)}>
               <X size={15} />
             </button>
           </div>

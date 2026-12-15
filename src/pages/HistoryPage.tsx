@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Activity, CalendarDays, ChevronLeft, ChevronRight, Clock3, Dumbbell, Edit3, Trash2, Weight } from 'lucide-react';
+import { Activity, CalendarDays, ChevronLeft, ChevronRight, Clock3, Dumbbell, Pencil, Trash2, Weight } from 'lucide-react';
 import { kovrApi } from '../api/kovrApi';
 import { formatDate, formatTimestamp, localDateString, monthKey, parseLocalDate } from '../api/dates';
 import { clearActiveSessionId, getActiveSessionId } from '../api/sessionStorage';
+import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
@@ -42,8 +43,6 @@ export function HistoryPage() {
   const [savingSet, setSavingSet] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deletingSession, setDeletingSession] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -154,23 +153,13 @@ export function HistoryPage() {
 
   async function deleteSelectedSession() {
     if (!selectedDetail) return;
-    setDeletingSession(true);
-    setDeleteError(null);
-    try {
-      await kovrApi.deleteSession(selectedDetail.id);
-      if (getActiveSessionId() === selectedDetail.id) clearActiveSessionId();
-      setSessions((current) => current.filter((entry) => entry.id !== selectedDetail.id));
-      setSelectedDetail(null);
-      setEditingSet(null);
-      setDeleteDialogOpen(false);
-      notify('Treino apagado. O calendário e os indicadores foram atualizados.', 'success');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Não foi possível apagar o treino.';
-      setDeleteError(message);
-      notify(message, 'error');
-    } finally {
-      setDeletingSession(false);
-    }
+    await kovrApi.deleteSession(selectedDetail.id);
+    if (getActiveSessionId() === selectedDetail.id) clearActiveSessionId();
+    setSessions((current) => current.filter((entry) => entry.id !== selectedDetail.id));
+    setSelectedDetail(null);
+    setEditingSet(null);
+    setDeleteDialogOpen(false);
+    notify('Treino apagado. O calendário e os indicadores foram atualizados.', 'success');
   }
 
   function changeMonth(amount: number) {
@@ -230,8 +219,8 @@ export function HistoryPage() {
                 <h2>{selectedMonthLabel}</h2>
               </div>
               <div className="calendar-controls">
-                <button type="button" className="icon-button" aria-label="Mês anterior" onClick={() => changeMonth(-1)}><ChevronLeft size={16} /></button>
-                <button type="button" className="icon-button" aria-label="Próximo mês" onClick={() => changeMonth(1)}><ChevronRight size={16} /></button>
+                <button type="button" className="icon-button" aria-label="Mês anterior" title="Mês anterior" onClick={() => changeMonth(-1)}><ChevronLeft size={16} /></button>
+                <button type="button" className="icon-button" aria-label="Próximo mês" title="Próximo mês" onClick={() => changeMonth(1)}><ChevronRight size={16} /></button>
               </div>
             </div>
             <div className="calendar-grid calendar-weekdays">
@@ -313,11 +302,14 @@ export function HistoryPage() {
                 </div>
                 <div className="history-detail-actions">
                   <div className="detail-session-volume"><Weight size={15} /> {volumeLabel(selectedDetail.volumeTotal)} kg</div>
-                  <button type="button" className="btn btn-danger btn-small" onClick={() => {
-                    setDeleteError(null);
-                    setDeleteDialogOpen(true);
-                  }}>
-                    <Trash2 size={13} /> Apagar treino
+                  <button
+                    type="button"
+                    className="icon-button action-icon-button danger"
+                    aria-label={`Apagar treino de ${formatDate(selectedDetail.dataReferencia)}`}
+                    title={`Apagar treino de ${formatDate(selectedDetail.dataReferencia)}`}
+                    onClick={() => setDeleteDialogOpen(true)}
+                  >
+                    <Trash2 size={16} />
                   </button>
                 </div>
               </div>
@@ -335,11 +327,11 @@ export function HistoryPage() {
                           <div className="history-detail-set" key={set.id}>
                             <span>S{set.numeroSerie} · {set.cargaKg} kg × {set.repeticoes}{set.rpe !== null ? ` · RPE ${set.rpe}` : ''}</span>
                             {selectedDetail.finalizadoEm && (
-                              <button type="button" className="icon-button" aria-label={`Editar série ${set.numeroSerie}`} onClick={() => {
+                              <button type="button" className="icon-button action-icon-button history-set-action" aria-label={`Editar série ${set.numeroSerie}`} title={`Editar série ${set.numeroSerie}`} onClick={() => {
                                 setEditingSet(set);
                                 setEditError(null);
                               }}>
-                                <Edit3 size={12} />
+                                <Pencil size={15} />
                               </button>
                             )}
                           </div>
@@ -385,19 +377,15 @@ export function HistoryPage() {
         </Dialog>
       )}
       {deleteDialogOpen && selectedDetail && (
-        <Dialog
+        <ConfirmWarningModal
           title="Apagar treino?"
-          description={`A sessão de ${formatDate(selectedDetail.dataReferencia)} e todas as suas séries serão removidas.`}
+          description="A sessão e todas as séries registradas serão removidas permanentemente."
+          context={`${formatDate(selectedDetail.dataReferencia)} · ${selectedDetail.planoId ? 'Treino planejado' : 'Treino avulso'} · ${selectedDetail.exercicios.reduce((total, exercise) => total + exercise.series.length, 0)} séries`}
+          contextLabel="SESSÃO"
+          confirmLabel="Apagar treino"
+          onConfirm={deleteSelectedSession}
           onClose={() => setDeleteDialogOpen(false)}
-        >
-          {deleteError && <p className="form-error editor-error" role="alert">{deleteError}</p>}
-          <div className="form-actions">
-            <button type="button" className="btn btn-outline" onClick={() => setDeleteDialogOpen(false)}>Cancelar</button>
-            <button type="button" className="btn btn-danger" disabled={deletingSession} onClick={() => void deleteSelectedSession()}>
-              {deletingSession ? 'Apagando...' : 'Apagar treino'}
-            </button>
-          </div>
-        </Dialog>
+        />
       )}
     </>
   );

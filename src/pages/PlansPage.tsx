@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowDown, ArrowUp, ClipboardList, Dumbbell, Edit3, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardList, Dumbbell, Pencil, Plus, Trash2 } from 'lucide-react';
 import { kovrApi } from '../api/kovrApi';
 import { ApiError } from '../api/client';
+import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
@@ -37,6 +38,7 @@ export function PlansPage() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [editingPlan, setEditingPlan] = useState<WorkoutPlan | null | undefined>(undefined);
+  const [deletingPlan, setDeletingPlan] = useState<WorkoutPlan | null>(null);
 
   async function loadData() {
     setLoading(true);
@@ -86,14 +88,9 @@ export function PlansPage() {
   }
 
   async function deletePlan(plan: WorkoutPlan) {
-    if (!window.confirm(`Excluir o plano “${plan.nome}”?`)) return;
-    try {
-      await kovrApi.deletePlan(plan.id);
-      setPlans((current) => current.filter((entry) => entry.id !== plan.id));
-      notify('Plano removido.', 'success');
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Não foi possível excluir o plano.', 'error');
-    }
+    await kovrApi.deletePlan(plan.id);
+    setPlans((current) => current.filter((entry) => entry.id !== plan.id));
+    notify('Plano removido. O histórico de treinos foi preservado.', 'success');
   }
 
   if (loading) return <LoadingState label="Carregando planos" />;
@@ -128,10 +125,10 @@ export function PlansPage() {
               <div className="plan-card-top">
                 <span className="plan-index">PLANO {String(index + 1).padStart(2, '0')}</span>
                 <div className="plan-actions">
-                  <button type="button" className="icon-button" aria-label={`Editar ${plan.nome}`} onClick={() => setEditingPlan(plan)}>
-                    <Edit3 size={15} />
+                  <button type="button" className="icon-button action-icon-button" aria-label={`Editar plano ${plan.nome}`} title={`Editar plano ${plan.nome}`} onClick={() => setEditingPlan(plan)}>
+                    <Pencil size={15} />
                   </button>
-                  <button type="button" className="icon-button danger" aria-label={`Excluir ${plan.nome}`} onClick={() => void deletePlan(plan)}>
+                  <button type="button" className="icon-button action-icon-button danger" aria-label={`Excluir plano ${plan.nome}`} title={`Excluir plano ${plan.nome}`} onClick={() => setDeletingPlan(plan)}>
                     <Trash2 size={15} />
                   </button>
                 </div>
@@ -175,6 +172,17 @@ export function PlansPage() {
           onClose={() => setEditingPlan(undefined)}
           onSave={savePlan}
           onCreateExercise={createExercise}
+        />
+      )}
+      {deletingPlan && (
+        <ConfirmWarningModal
+          title="Excluir plano?"
+          description="O plano e seus itens serão removidos; o histórico dos treinos passados será preservado."
+          context={deletingPlan.nome}
+          contextLabel="PLANO"
+          confirmLabel="Excluir plano"
+          onConfirm={() => deletePlan(deletingPlan)}
+          onClose={() => setDeletingPlan(null)}
         />
       )}
     </>
@@ -330,9 +338,17 @@ function PlanEditor({
                   </small>
                 </div>
                 <div className="editor-row-actions">
-                  <button type="button" className="icon-button" aria-label="Mover para cima" disabled={index === 0} onClick={() => moveItem(index, -1)}><ArrowUp size={14} /></button>
-                  <button type="button" className="icon-button" aria-label="Mover para baixo" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}><ArrowDown size={14} /></button>
-                  <button type="button" className="icon-button danger" aria-label="Remover exercício" onClick={() => setItems((current) => current.filter((entry) => entry.key !== item.key))}><Trash2 size={14} /></button>
+                  <button type="button" className="icon-button action-icon-button" aria-label="Mover exercício para cima" title="Mover exercício para cima" disabled={index === 0} onClick={() => moveItem(index, -1)}><ArrowUp size={14} /></button>
+                  <button type="button" className="icon-button action-icon-button" aria-label="Mover exercício para baixo" title="Mover exercício para baixo" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}><ArrowDown size={14} /></button>
+                  <button
+                    type="button"
+                    className="icon-button action-icon-button danger"
+                    aria-label={`Remover ${exercises.find((exercise) => exercise.id === item.exercicioId)?.nome ?? 'exercício'} do plano`}
+                    title={`Remover ${exercises.find((exercise) => exercise.id === item.exercicioId)?.nome ?? 'exercício'} do plano`}
+                    onClick={() => setItems((current) => current.filter((entry) => entry.key !== item.key))}
+                  >
+                    <Trash2 size={14} />
+                  </button>
                 </div>
               </div>
             ))}
