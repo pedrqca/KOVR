@@ -208,6 +208,30 @@ mvn spring-boot:run
 Por padrão, a API conecta a `jdbc:postgresql://localhost:5432/kovr`, usuário/senha `kovr`, porta `8080`. `docker-compose.yml` usa volume persistente para os dados do PostgreSQL. Os valores podem ser substituídos por `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` e `SERVER_PORT`.
 
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
+
+## 8. Deploy online para testes
+
+### Backend
+
+O `Dockerfile` da raiz compila a API com Maven/Java 21 e executa o JAR em uma imagem Eclipse Temurin JRE 21 como usuário sem privilégios. Configure o serviço de deploy para usar a raiz do repositório como contexto de build e publique a porta indicada por `SERVER_PORT` (padrão `8080`). A API requer um PostgreSQL acessível pela rede do serviço; as migrations Flyway são aplicadas na inicialização.
+
+Configure estas variáveis no serviço, sem colocar segredos no repositório:
+
+| Variável | Valor |
+|---|---|
+| `DATABASE_URL` | URL JDBC, por exemplo `jdbc:postgresql://HOST:5432/kovr?sslmode=require` |
+| `DATABASE_USERNAME` / `DATABASE_PASSWORD` | Credenciais do PostgreSQL |
+| `KOVR_JWT_SECRET` | Chave em Base64 com pelo menos 32 bytes aleatórios; não use o padrão local em deploy |
+| `KOVR_CORS_ALLOWED_ORIGINS` | Origens exatas do frontend, separadas por vírgula e sem caminhos, por exemplo `https://kovr.vercel.app` |
+| `KOVR_FRONTEND_BASE_URL` | Origem do frontend, usada nos links de redefinição de senha |
+| `KOVR_BUSINESS_TIMEZONE` | Fuso IANA, padrão `America/Sao_Paulo` |
+| `SERVER_PORT` | Porta fornecida pela plataforma; padrão `8080` |
+
+### Frontend na Vercel
+
+Crie um projeto Vercel apontando para a raiz do repositório, com `npm run build` como comando de build e `dist` como diretório de saída. Defina `VITE_API_BASE_URL` como a origem pública do backend (por exemplo, `https://kovr-api.example.com`), sem adicionar `/api/v1`. O cliente adiciona esse caminho automaticamente e remove barras finais, portanto a URL também pode terminar em `/`. Depois de definir ou alterar a variável, faça um novo deploy, pois variáveis `VITE_*` são incorporadas no build.
+
+Após os dois serviços estarem disponíveis, confirme `https://BACKEND/actuator/health`, abra o frontend e teste cadastro/login. Se a chamada do navegador for bloqueada por CORS, confira se `KOVR_CORS_ALLOWED_ORIGINS` contém exatamente a origem Vercel (`https://...`, sem `/` final ou caminho) e reinicie/republique a API.
 - OpenAPI JSON: `http://localhost:8080/v3/api-docs`
 - Actuator: `http://localhost:8080/actuator/health` e `http://localhost:8080/actuator/info`
 

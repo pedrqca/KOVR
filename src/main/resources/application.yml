@@ -48,6 +48,8 @@ kovr:
       refresh-token-ttl-ms: ${KOVR_REFRESH_TOKEN_TTL_MS:2592000000}
   auth:
     password-reset-token-ttl-ms: ${KOVR_PASSWORD_RESET_TOKEN_TTL_MS:1200000}
+  cors:
+    allowed-origins: ${KOVR_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   frontend:
     base-url: ${KOVR_FRONTEND_BASE_URL:http://localhost:5173}
 springdoc:
