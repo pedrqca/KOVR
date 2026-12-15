@@ -8,6 +8,7 @@ import { ExercisesPage } from './pages/ExercisesPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { PlansPage } from './pages/PlansPage';
 import { SessionPage } from './pages/SessionPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 export function App() {
   const { isAuthenticated, isInitializing } = useAuth();
@@ -32,6 +33,7 @@ export function App() {
           <Route path="session" element={<SessionPage />} />
           <Route path="exercises" element={<ExercisesPage />} />
           <Route path="history" element={<HistoryPage />} />
+          <Route path="configuracoes" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Route>

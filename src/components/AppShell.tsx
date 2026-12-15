@@ -1,18 +1,18 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, CalendarDays, Dumbbell, LayoutDashboard, LogOut, Moon, NotebookTabs, Sun, UserRoundX } from 'lucide-react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Activity, CalendarDays, Dumbbell, LayoutDashboard, NotebookTabs, Settings } from 'lucide-react';
 import { KovrLogoMark } from './KovrLogoMark';
-import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { useTheme } from '../theme/ThemeProvider';
-import { useAuth } from '../auth/AuthContext';
-import { useToast } from './ToastProvider';
 
-const navigation = [
+const primaryNavigation = [
   { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
   { to: '/plans', label: 'Planos', icon: Dumbbell, end: false },
   { to: '/session', label: 'Treino ativo', icon: Activity, end: false },
   { to: '/exercises', label: 'Exercícios', icon: NotebookTabs, end: false },
   { to: '/history', label: 'Histórico', icon: CalendarDays, end: false },
+];
+const navigation = [
+  ...primaryNavigation,
+  { to: '/configuracoes', label: 'Configurações', icon: Settings, end: false },
 ];
 
 const pageNames: Record<string, string> = {
@@ -21,27 +21,13 @@ const pageNames: Record<string, string> = {
   '/session': 'EM MOVIMENTO',
   '/exercises': 'CATÁLOGO DE EXERCÍCIOS',
   '/history': 'SEU HISTÓRICO',
+  '/configuracoes': 'CONTA E PREFERÊNCIAS',
 };
 
 export function AppShell() {
-  const { theme, toggleTheme, syncError } = useTheme();
-  const { user, logout } = useAuth();
-  const { notify } = useToast();
+  const { syncError } = useTheme();
   const location = useLocation();
-  const navigate = useNavigate();
-  const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
   const pageName = pageNames[location.pathname] ?? 'KOVR';
-  const ThemeIcon = theme === 'DARK' ? Sun : Moon;
-
-  const handleLogout = async () => {
-    const result = await logout();
-    if (result.serverRevoked) {
-      notify('Sessão encerrada com segurança.', 'success');
-    } else {
-      notify('Você saiu neste dispositivo, mas não foi possível revogar o token no servidor.', 'error');
-    }
-    navigate('/login', { replace: true });
-  };
 
   return (
     <div className="app-shell">
@@ -91,28 +77,14 @@ export function AppShell() {
           </div>
           <div className="topbar-actions">
             {syncError && <span className="api-warning" title={syncError}><span className="warning-dot" /> API offline</span>}
-            <button type="button" className="theme-toggle" onClick={() => void toggleTheme()} aria-label={theme === 'DARK' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'DARK' ? 'Ativar tema claro' : 'Ativar tema escuro'}>
-              <ThemeIcon size={17} />
-              <span>{theme === 'DARK' ? 'Escuro' : 'Claro'}</span>
-            </button>
-            <span className="current-user-email" title={user?.email}>{user?.email}</span>
-            <button
-              type="button"
-              className="account-delete-trigger"
-              onClick={() => setIsDeleteAccountOpen(true)}
-              aria-label="Excluir conta"
-              title="Excluir conta"
+            <NavLink
+              to="/configuracoes"
+              className={({ isActive }) => `mobile-settings-link ${isActive ? 'mobile-settings-link-active' : ''}`}
+              aria-label="Configurações da conta"
+              title="Configurações da conta"
             >
-              <UserRoundX size={17} />
-              <span>Excluir conta</span>
-            </button>
-            <button type="button" className="logout-button" onClick={() => void handleLogout()} aria-label="Sair da conta" title="Sair da conta">
-              <LogOut size={17} />
-              <span>Sair</span>
-            </button>
-            <div className="avatar-mark">
-              <img src="/kovr-logo.png" alt="Logo KOVR" />
-            </div>
+              <Settings size={19} strokeWidth={1.9} />
+            </NavLink>
           </div>
         </header>
 
@@ -122,17 +94,13 @@ export function AppShell() {
       </div>
 
       <nav className="mobile-nav" aria-label="Navegação mobile">
-        {navigation.map(({ to, label, icon: Icon, end }) => (
+        {primaryNavigation.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => `mobile-nav-link ${isActive ? 'mobile-nav-active' : ''}`}>
             <span className="mobile-nav-icon"><Icon size={19} strokeWidth={1.8} /></span>
             <span>{label === 'Visão geral' ? 'Início' : label === 'Treino ativo' ? 'Treino' : label}</span>
           </NavLink>
         ))}
       </nav>
-
-      {isDeleteAccountOpen && (
-        <DeleteAccountDialog onClose={() => setIsDeleteAccountOpen(false)} />
-      )}
     </div>
   );
 }
