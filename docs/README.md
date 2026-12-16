@@ -3,184 +3,91 @@
 </p>
 
 <p align="center">
-  <img alt="Java 21" src="https://img.shields.io/badge/Java-21-713D59?style=for-the-badge&labelColor=17171C&logo=openjdk&logoColor=white" />
-  <img alt="Spring Boot 3.4.3" src="https://img.shields.io/badge/Spring_Boot-3.4.3-713D59?style=for-the-badge&labelColor=17171C&logo=springboot&logoColor=white" />
-  <img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-713D59?style=for-the-badge&labelColor=17171C&logo=postgresql&logoColor=white" />
-  <img alt="Flyway" src="https://img.shields.io/badge/Flyway-migrations-713D59?style=for-the-badge&labelColor=17171C&logo=flyway&logoColor=white" />
-</p>
-<p align="center">
-  <img alt="React" src="https://img.shields.io/badge/React-web-3A3F4A?style=for-the-badge&labelColor=17171C&logo=react&logoColor=8FD3D6" />
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3A3F4A?style=for-the-badge&labelColor=17171C&logo=typescript&logoColor=8FD3D6" />
-  <img alt="Vite" src="https://img.shields.io/badge/Vite-build-3A3F4A?style=for-the-badge&labelColor=17171C&logo=vite&logoColor=8FD3D6" />
-  <img alt="Tailwind CSS" src="https://img.shields.io/badge/Tailwind_CSS-UI-3A3F4A?style=for-the-badge&labelColor=17171C&logo=tailwindcss&logoColor=8FD3D6" />
-  <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-3A3F4A?style=for-the-badge&labelColor=17171C&logo=docker&logoColor=8FD3D6" />
-</p>
-
-<p align="center">
-  Registre treinos na academia de forma <strong>rápida</strong>, <strong>objetiva</strong> e <strong>sem ruído</strong>.<br/>
+  Registre seus treinos de forma <strong>rápida</strong>, <strong>objetiva</strong> e <strong>sem ruído</strong>.<br/>
   Planos, séries, cargas e volume em um só lugar.
 </p>
 
 <p align="center">
-  <a href="#sobre-o-projeto">Sobre</a> ·
-  <a href="#funcionalidades">Funcionalidades</a> ·
-  <a href="#arquitetura">Arquitetura</a> ·
-  <a href="#roadmap">Roadmap</a> ·
-  <a href="#identidade-visual">Identidade visual</a> ·
-  <a href="#stack-tecnológica">Stack</a> ·
-  <a href="#como-executar-localmente">Como executar</a>
+  <a href="https://kovr-train.vercel.app" target="_blank"><strong>▶ Acessar o KOVR</strong></a>
 </p>
-
----
-
-## Sobre o projeto
-
-O **KOVR** nasceu para tirar o atrito do registro de treino. Na academia, entre uma série e outra, a pessoa precisa anotar carga e repetições em poucos toques e voltar a treinar, sem telas confusas pelo caminho.
-
-O projeto está dividido em fases para evoluir de forma limpa até o aplicativo mobile. Hoje ele entrega uma **API REST** em Java e uma **aplicação web** responsiva em React, com tema escuro e claro.
-
----
-
-## Funcionalidades
-
-| Recurso | O que faz |
-|---|---|
-| **Catálogo de exercícios** | Exercícios globais, já disponíveis para uso, e exercícios personalizados criados por você |
-| **Planos de treino** | Séries, repetições alvo e tempo de descanso definidos por exercício |
-| **Treino ativo** | Sessão em andamento com registro de carga e repetições por série |
-| **Cronômetro de descanso** | Baseado em um horário-alvo (`restEndsAt`) e não em contagem em memória, então continua correto ao voltar para o app |
-| **Volume** | Cálculo automático de `carga × repetições` |
-| **Sequência** | Contagem de dias treinados em sequência |
-| **Histórico** | Registro detalhado das sessões anteriores |
-
-A navegação é responsiva para desktop e mobile, com cinco áreas: **Visão geral**, **Planos**, **Treino ativo**, **Exercícios** e **Histórico**.
-
----
-
-## Arquitetura
 
 <p align="center">
-  <img src="../public/architecture.svg" alt="Arquitetura do KOVR: cliente web React consome a API Spring Boot em /api/v1, que persiste no PostgreSQL com migrations Flyway" width="100%" />
+  <a href="#conheça-o-app">Conheça o app</a> ·
+  <a href="#como-começar">Como começar</a> ·
+  <a href="#o-que-você-pode-fazer">Funcionalidades</a> ·
+  <a href="#dúvidas-rápidas">Dúvidas</a>
 </p>
-
-- A API é versionada em `/api/v1` e documentada com **SpringDoc OpenAPI** (Swagger UI).
-- O schema do banco é controlado exclusivamente por **Flyway**; o Hibernate roda com `ddl-auto: validate`, apenas conferindo o que as migrations criaram.
-- Os erros seguem o padrão **`ProblemDetail`** (RFC 7807 / 9457), com respostas consistentes para o cliente.
-- O **Spring Boot Actuator** expõe a saúde da aplicação.
 
 ---
 
-## Roadmap
+## Conheça o app
+
+Entre uma série e outra, anote carga e repetições em poucos toques e volte a treinar. O KOVR funciona direto no navegador, no celular ou no computador.
 
 <p align="center">
-  <img src="../public/roadmap.svg" alt="Roadmap do KOVR em três fases: API e web, autenticação com JWT, sincronização para mobile" width="100%" />
+  <img src="../public/readme/telas.png" alt="Telas do KOVR no celular: planos, treino ativo com cronômetro e histórico" width="100%" />
 </p>
-
-- [x] **Fase 1:** API REST em `/api/v1` sem autenticação (`CurrentUserProvider` com usuário padrão local) e aplicação web em React, TypeScript, Vite e Tailwind CSS com temas escuro e claro
-- [x] **Fase 2:** autenticação com Spring Security e JWT (access + refresh token) e isolamento multiusuário
-- [ ] **Fase 3:** idempotência em operações de escrita, paginação via `PageResponse<T>` e sincronização preparada para o aplicativo mobile
 
 ---
 
-## Identidade visual
-
-A interface segue a identidade **Plum Tech**: uma base grafite sóbria, o plum como assinatura da marca e o gelo reservado para o que está em andamento, como progresso, status ativo e cronômetro.
+## Como começar
 
 <p align="center">
-  <img src="../public/palette.svg" alt="Paleta Plum Tech: Plum, Graphite, Steel, Cloud e Ice" width="100%" />
+  <img src="../public/readme/passos.png" alt="1. Crie sua conta. 2. Monte um plano. 3. Inicie o treino. 4. Veja o histórico." width="100%" />
 </p>
 
-| Token | Hex | Papel na interface |
+1. Acesse **[kovr-train.vercel.app](https://kovr-train.vercel.app)** e crie sua conta com e-mail e senha.
+2. Em **Planos**, escolha os exercícios e defina séries, repetições e descanso.
+3. Inicie o treino pelo plano, ou faça um **treino avulso** escolhendo os exercícios na hora.
+4. Registre cada série e toque em **Finalizar treino** ao terminar.
+
+---
+
+## O que você pode fazer
+
+| | Recurso | Como ajuda |
 |---|---|---|
-| **Plum** | `#713D59` | Cor principal da marca, ações primárias e assinatura visual |
-| **Graphite** | `#17171C` | Fundo principal no tema escuro |
-| **Steel** | `#3A3F4A` | Superfícies, cartões e painéis no tema escuro |
-| **Cloud** | `#C9CDD3` | Textos e elementos neutros no tema escuro |
-| **Ice** | `#8FD3D6` | Destaques pontuais de progresso, status ativo e cronômetro |
-
-**Tipografia**
-
-- **Barlow Condensed:** títulos, números, cargas e indicadores
-- **Archivo:** textos, rótulos e formulários
-
-A marca e o favicon oficiais estão em [`kovr-logo.png`](../public/kovr-logo.png).
+| 📋 | **Planos de treino** | Deixe sua rotina pronta, com séries, repetições e descanso |
+| 🏋️ | **Exercícios** | Use o catálogo ou crie os seus |
+| ✍️ | **Treino ativo** | Registre carga e repetições série a série, com RPE (esforço percebido) se quiser |
+| ⏱️ | **Descanso** | Cronômetro que você pode ajustar ou pular, e que segue correto se a tela bloquear |
+| 📊 | **Volume** | `carga × repetições` calculado automaticamente |
+| 🔥 | **Sequência e histórico** | Veja os dias treinados no calendário, revise e edite séries |
+| 🔐 | **Sua conta** | Redefina a senha ou exclua a conta quando quiser |
 
 ---
 
-## Stack tecnológica
+## Do seu jeito: claro ou escuro
 
-<table>
-  <tr>
-    <th align="left" width="50%">Backend</th>
-    <th align="left" width="50%">Frontend web</th>
-  </tr>
-  <tr valign="top">
-    <td>
-
-- **Java 21** e **Spring Boot 3.4.3**
-- Spring Web
-- Spring Data JPA / Hibernate
-- Jakarta Validation
-- Spring Boot Actuator
-- **PostgreSQL 16** (`postgres:16-alpine` via Docker Compose)
-- **Flyway** (`V1__init_schema.sql` e `V2__seed_default_data.sql`, com `ddl-auto: validate`)
-- **SpringDoc OpenAPI** (Swagger UI e OpenAPI JSON)
-- Erros padronizados em `ProblemDetail` (RFC 7807 / 9457)
-
-</td>
-    <td>
-
-- **React**
-- **TypeScript**
-- **Vite**
-- **Tailwind CSS**
-- Consumo da API em `/api/v1`, com proxy local para o backend em `http://localhost:8080`
-- Navegação responsiva para desktop e mobile
-- Temas escuro e claro
-
-</td>
-  </tr>
-</table>
+<p align="center">
+  <img src="../public/readme/temas.png" alt="Visão geral do KOVR nos temas escuro e claro" width="100%" />
+</p>
 
 ---
 
-## Como executar localmente
+## Dúvidas rápidas
 
-### Pré-requisitos
+<details>
+<summary><strong>Preciso instalar alguma coisa?</strong></summary>
+<br/>
+Não. É só abrir o site no navegador.
+</details>
 
-- **JDK 21** e **Maven** (`mvn`)
-- **Docker** e **Docker Compose**
-- **Node.js** e **npm** (para o frontend web)
+<details>
+<summary><strong>Posso treinar sem montar um plano?</strong></summary>
+<br/>
+Sim. Escolha <em>Treino avulso</em> ao iniciar.
+</details>
 
-### 1. Subir o banco e iniciar o backend
-
-Na pasta do backend:
-
-```bash
-docker compose up -d
-mvn clean test
-mvn spring-boot:run
-```
-
-### 2. Iniciar o frontend
-
-Em outro terminal, na pasta do frontend:
-
-```bash
-npm install
-npm run dev
-```
-
-### 3. Acessar
-
-| Serviço | Endereço |
-|---|---|
-| Aplicação web | http://localhost:5173 |
-| API | http://localhost:8080/api/v1 |
-| Swagger UI | http://localhost:8080/swagger-ui/index.html |
-| Saúde da aplicação | http://localhost:8080/actuator/health |
+<details>
+<summary><strong>Errei uma carga. Dá para corrigir?</strong></summary>
+<br/>
+Sim. Você pode editar as séries durante o treino ou depois, pelo Histórico.
+</details>
 
 ---
+
+<sub>As imagens mostram dados de demonstração.</sub>
 
 <p align="center">
   <img src="../public/kovr-logo.png" alt="Logo KOVR" width="56" /><br/>
