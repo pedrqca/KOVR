@@ -67,9 +67,6 @@ const wrap = 'mx-auto w-full max-w-[1280px] px-5 sm:px-8 lg:px-12';
 const sectionTitle =
   'font-display text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl';
 
-const buttonPrimary =
-  'inline-flex items-center justify-center gap-3 rounded-lg bg-plum px-7 py-4 font-semibold text-white transition-all duration-300 hover:bg-[#85496a] hover:shadow-lg hover:shadow-plum/20';
-
 export function LandingPage() {
   return (
     <div className="min-h-screen overflow-hidden bg-graphite text-[#C9CDD3]">
@@ -489,3 +486,5 @@ export function LandingPage() {
     </div>
   );
 }
+
+export default LandingPage;
