@@ -6,6 +6,7 @@ import { AppSkeleton } from './components/Skeleton';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExercisesPage } from './pages/ExercisesPage';
 import { HistoryPage } from './pages/HistoryPage';
+import { LandingPage } from './pages/LandingPage';
 import { PlansPage } from './pages/PlansPage';
 import { SessionPage } from './pages/SessionPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -24,9 +25,16 @@ export function App() {
           ? <Navigate to="/" replace />
           : <AuthPage />}
       />
-      <Route element={isAuthenticated
-        ? <Outlet />
-        : <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />}>
+
+      {!isAuthenticated ? (
+        <>
+          <Route path="/" element={<LandingPage />} />
+          <Route
+            path="*"
+            element={<Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />}
+          />
+        </>
+      ) : (
         <Route element={<AppShell />}>
           <Route index element={<DashboardPage />} />
           <Route path="plans" element={<PlansPage />} />
@@ -36,7 +44,7 @@ export function App() {
           <Route path="configuracoes" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
-      </Route>
+      )}
     </Routes>
   );
 }
