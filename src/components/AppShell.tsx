@@ -2,6 +2,8 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Activity, CalendarDays, Dumbbell, LayoutDashboard, NotebookTabs, Settings } from 'lucide-react';
 import { KovrLogoMark } from './KovrLogoMark';
 import { useTheme } from '../theme/ThemeProvider';
+import { useLayoutEffect } from 'react';
+
 
 const primaryNavigation = [
   { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
@@ -28,6 +30,10 @@ export function AppShell() {
   const { syncError } = useTheme();
   const location = useLocation();
   const pageName = pageNames[location.pathname] ?? 'KOVR';
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   return (
     <div className="app-shell">
