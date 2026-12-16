@@ -1,6 +1,5 @@
 package br.dev.kovr.api.workoutplan;
 
-import br.dev.kovr.api.common.BusinessRuleException;
 import br.dev.kovr.api.common.ResourceNotFoundException;
 import br.dev.kovr.api.config.CurrentUserProvider;
 import br.dev.kovr.api.exercise.Exercicio;
@@ -46,8 +45,11 @@ public class PlanoTreinoService {
     @Transactional
     public PlanDtos.PlanResponse update(UUID id, PlanDtos.PlanRequest request) {
         var plan = findOwned(id);
+        plan.clearItems();
+        planoRepository.saveAndFlush(plan);
+
         plan.update(request.nome().trim(), request.descricao(), request.itens(), this::findVisibleExercise);
-        return PlanoTreinoMapper.toResponse(plan);
+        return PlanoTreinoMapper.toResponse(planoRepository.saveAndFlush(plan));
     }
 
     @Transactional

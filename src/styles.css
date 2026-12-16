@@ -495,7 +495,14 @@ select.form-control { cursor: pointer; }
 .dialog-backdrop-centered { align-items: center; }
 .dialog-panel { width: min(100%, 560px); max-height: min(90vh, 850px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface); padding: 22px; box-shadow: var(--shadow); }
 .dialog-wide { width: min(100%, 790px); }
-.dialog-plan-editor, .dialog-history-set { border-top: 3px solid var(--kovr-plum); }
+.dialog-plan-editor,
+.dialog-plan-editor::before {
+  border-top-color: none;
+}
+.dialog-plan-editor::before {
+  content: none;
+  display: none;
+}
 .dialog-warning { width: min(100%, 448px); max-height: min(85vh, 700px); max-height: min(85dvh, 700px); border-top: 3px solid var(--kovr-plum); }
 .dialog-account-delete { width: min(100%, 470px); }
 .account-delete-warning { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: start; gap: 12px; border: 1px solid rgb(228 125 125 / 0.2); border-radius: 10px; background: rgb(228 125 125 / 0.045); padding: 13px; }

@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 
 @Entity
 @Table(name = "workout_plans")
@@ -50,15 +51,26 @@ public class PlanoTreino {
         this.atualizadoEm = this.criadoEm;
     }
 
+    public void clearItems() {
+        this.itens.clear();
+        this.atualizadoEm = Instant.now();
+    }
+
     public void update(String nome, String descricao, List<PlanDtos.PlanItemRequest> requests,
-                       java.util.function.Function<UUID, Exercicio> exerciseLookup) {
+                       Function<UUID, Exercicio> exerciseLookup) {
         this.nome = nome;
         this.descricao = descricao;
         this.atualizadoEm = Instant.now();
         this.itens.clear();
         for (var item : requests) {
-            this.itens.add(new ItemPlanoTreino(this, exerciseLookup.apply(item.exercicioId()),
-                    item.ordem(), item.seriesAlvo(), item.repeticoesAlvo(), item.descansoSegOverride()));
+            this.itens.add(new ItemPlanoTreino(
+                    this,
+                    exerciseLookup.apply(item.exercicioId()),
+                    item.ordem(),
+                    item.seriesAlvo(),
+                    item.repeticoesAlvo(),
+                    item.descansoSegOverride()
+            ));
         }
     }
 
