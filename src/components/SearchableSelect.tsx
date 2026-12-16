@@ -1,5 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Search } from 'lucide-react';
 import { FormFieldError } from './FormFieldError';
 
@@ -37,12 +38,18 @@ export function SearchableSelect({
   const listId = `${generatedId}-options`;
   const rootRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [opensUp, setOpensUp] = useState(false);
+  const [menuPosition, setMenuPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const selected = options.find((option) => option.value === value);
   const filteredOptions = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('pt-BR');
@@ -57,7 +64,11 @@ export function SearchableSelect({
   useEffect(() => {
     if (!open) return;
     function handlePointerDown(event: PointerEvent) {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+      if (
+        event.target instanceof Node
+        && !rootRef.current?.contains(event.target)
+        && !menuRef.current?.contains(event.target)
+      ) {
         setOpen(false);
         setQuery('');
       }
@@ -72,24 +83,36 @@ export function SearchableSelect({
     setQuery('');
   }
 
-  function updateMenuDirection() {
+  function updateMenuPosition() {
     const bounds = controlRef.current?.getBoundingClientRect();
     if (!bounds) return;
-    const maxMenuHeight = Math.min(window.innerHeight * 0.6, 320);
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+    const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
     const estimatedMenuHeight = filteredOptions.length
       ? filteredOptions.length * 44 + 8
       : 48;
-    const menuHeight = Math.min(maxMenuHeight, estimatedMenuHeight);
+    const preferredHeight = Math.min(224, estimatedMenuHeight);
     const mobileNav = document.querySelector<HTMLElement>('.mobile-nav');
     const navTop = mobileNav && getComputedStyle(mobileNav).display !== 'none'
       ? mobileNav.getBoundingClientRect().top
-      : window.innerHeight;
-    const availableBelow = Math.max(0, navTop - bounds.bottom);
-    setOpensUp(availableBelow < menuHeight && bounds.top > availableBelow);
+      : viewportHeight;
+    const availableBelow = Math.max(0, navTop - bounds.bottom - 5);
+    const availableAbove = Math.max(0, bounds.top - 13);
+    const opensUp = availableBelow < preferredHeight && availableAbove > availableBelow;
+    const maxHeight = Math.max(0, Math.min(
+      preferredHeight,
+      opensUp ? availableAbove : availableBelow,
+      viewportHeight - 16,
+    ));
+    const width = Math.min(bounds.width, viewportWidth - 16);
+    const left = Math.min(Math.max(8, bounds.left), viewportWidth - width - 8);
+    const top = opensUp
+      ? Math.max(8, bounds.top - maxHeight - 5)
+      : Math.min(bounds.bottom + 5, viewportHeight - maxHeight - 8);
+    setMenuPosition({ top, left, width, maxHeight });
   }
 
   function showMenu() {
-    updateMenuDirection();
     setOpen(true);
     setQuery('');
     setActiveIndex(Math.max(0, options.findIndex((option) => option.value === value)));
@@ -129,12 +152,35 @@ export function SearchableSelect({
     }
   }
 
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuPosition(null);
+      return;
+    }
+
+    updateMenuPosition();
+    const handleViewportChange = () => updateMenuPosition();
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleViewportChange, true);
+    window.visualViewport?.addEventListener('resize', handleViewportChange);
+    window.visualViewport?.addEventListener('scroll', handleViewportChange);
+    return () => {
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleViewportChange, true);
+      window.visualViewport?.removeEventListener('resize', handleViewportChange);
+      window.visualViewport?.removeEventListener('scroll', handleViewportChange);
+    };
+  }, [open, filteredOptions.length]);
+
   return (
     <div
       ref={rootRef}
       className={`search-select ${className}`}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
+        if (
+          !event.currentTarget.contains(event.relatedTarget)
+          && !(event.relatedTarget instanceof Node && menuRef.current?.contains(event.relatedTarget))
+        ) {
           setOpen(false);
           setQuery('');
         }
@@ -159,7 +205,6 @@ export function SearchableSelect({
               value={open ? query : selected?.label ?? ''}
               placeholder={placeholder}
               onFocus={() => {
-                updateMenuDirection();
                 setOpen(true);
                 setQuery('');
                 setActiveIndex(Math.max(0, options.findIndex((option) => option.value === value)));
@@ -193,8 +238,15 @@ export function SearchableSelect({
           </button>
         )}
         <ChevronDown className="search-select-chevron" size={14} aria-hidden="true" />
-        {open && (
-          <div className={`search-select-menu ${opensUp ? 'search-select-menu-up' : ''}`} id={listId} role="listbox" aria-label={`${label} opções`}>
+        {open && menuPosition && createPortal(
+          <div
+            ref={menuRef}
+            className="search-select-menu"
+            style={menuPosition}
+            id={listId}
+            role="listbox"
+            aria-label={`${label} opções`}
+          >
             {filteredOptions.length ? filteredOptions.map((option, index) => (
               <button
                 type="button"
@@ -216,7 +268,8 @@ export function SearchableSelect({
                 {option.badge && <span className="search-select-badge">{option.badge}</span>}
               </button>
             )) : <p className="search-select-empty">{emptyMessage}</p>}
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
       <FormFieldError id={`${id}-error`} message={error} />

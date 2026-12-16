@@ -7,8 +7,9 @@ import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { FormFieldError } from '../components/FormFieldError';
-import { LoadingState } from '../components/LoadingState';
+import { LoadErrorState } from '../components/LoadErrorState';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { PlansSkeleton } from '../components/Skeleton';
 import { useToast } from '../components/ToastProvider';
 import { numericFieldError, setFieldError, type FieldErrors } from '../utils/formValidation';
 import type { CreateExerciseRequest, Exercise, PlanItemRequest, PlanRequest, UserProfile, WorkoutPlan } from '../types/api';
@@ -39,11 +40,13 @@ export function PlansPage() {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [editingPlan, setEditingPlan] = useState<WorkoutPlan | null | undefined>(undefined);
   const [deletingPlan, setDeletingPlan] = useState<WorkoutPlan | null>(null);
 
   async function loadData() {
     setLoading(true);
+    setLoadError(false);
     try {
       const [nextPlans, nextExercises, nextProfile] = await Promise.all([
         kovrApi.getPlans(),
@@ -54,6 +57,7 @@ export function PlansPage() {
       setExercises(nextExercises);
       setProfile(nextProfile);
     } catch (error) {
+      setLoadError(true);
       notify(error instanceof Error ? error.message : 'Não foi possível carregar os planos.', 'error');
     } finally {
       setLoading(false);
@@ -95,7 +99,16 @@ export function PlansPage() {
     notify('Plano removido. O histórico de treinos foi preservado.', 'success');
   }
 
-  if (loading) return <LoadingState label="Carregando planos" />;
+  if (loading) return <PlansSkeleton />;
+  if (loadError) {
+    return (
+      <LoadErrorState
+        title="Não foi possível carregar os planos"
+        description="Confirme sua conexão com a API e tente novamente."
+        onRetry={() => void loadData()}
+      />
+    );
+  }
 
   return (
     <>

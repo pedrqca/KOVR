@@ -2,7 +2,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthPage } from './auth/AuthPage';
 import { useAuth } from './auth/AuthContext';
 import { AppShell } from './components/AppShell';
-import { LoadingState } from './components/LoadingState';
+import { AppSkeleton } from './components/Skeleton';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExercisesPage } from './pages/ExercisesPage';
 import { HistoryPage } from './pages/HistoryPage';
@@ -14,7 +14,7 @@ export function App() {
   const { isAuthenticated, isInitializing } = useAuth();
   const location = useLocation();
 
-  if (isInitializing) return <LoadingState label="Preparando seu espaço de treino..." />;
+  if (isInitializing) return <AppSkeleton />;
 
   return (
     <Routes>

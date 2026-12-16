@@ -9,7 +9,8 @@ import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { FormFieldError } from '../components/FormFieldError';
-import { LoadingState } from '../components/LoadingState';
+import { LoadErrorState } from '../components/LoadErrorState';
+import { HistoryDetailSkeleton, HistorySkeleton } from '../components/Skeleton';
 import { useToast } from '../components/ToastProvider';
 import { numericFieldError, setFieldError, type FieldErrors } from '../utils/formValidation';
 import type { SessionDetail, WorkoutSession, WorkoutSet } from '../types/api';
@@ -39,7 +40,11 @@ export function HistoryPage() {
   const [allTime, setAllTime] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<SessionDetail | null>(null);
+  const [detailSessionId, setDetailSessionId] = useState<string | null>(null);
+  const [detailLoadError, setDetailLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retryAttempt, setRetryAttempt] = useState(0);
   const [detailLoading, setDetailLoading] = useState(false);
   const [editingSet, setEditingSet] = useState<WorkoutSet | null>(null);
   const [savingSet, setSavingSet] = useState(false);
@@ -50,6 +55,7 @@ export function HistoryPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError(false);
     const [yearText, monthText] = monthValue.split('-');
     const request = allTime
       ? kovrApi.getSessions()
@@ -69,17 +75,24 @@ export function HistoryPage() {
             const detail = await kovrApi.getSession(requestedSession);
             setSelectedDate(detail.dataReferencia);
             setSelectedDetail(detail);
+            setDetailSessionId(requestedSession);
+            setDetailLoadError(false);
           } catch {
+            setDetailSessionId(requestedSession);
+            setDetailLoadError(true);
             notify('A sessão solicitada não está disponível no histórico.', 'info');
           }
         }
       })
-      .catch(() => notify('Não foi possível carregar o histórico.', 'error'))
+      .catch(() => {
+        if (active) setLoadError(true);
+        notify('Não foi possível carregar o histórico.', 'error');
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [allTime, monthValue, notify, searchParams]);
+  }, [allTime, monthValue, notify, retryAttempt, searchParams]);
 
   const sessionsByDate = useMemo(() => {
     const grouped = new Map<string, WorkoutSession[]>();
@@ -109,15 +122,26 @@ export function HistoryPage() {
   const selectedSessions = selectedDate ? sessionsByDate.get(selectedDate) ?? [] : [];
 
   async function openDetail(sessionId: string) {
+    setDetailSessionId(sessionId);
     setDetailLoading(true);
+    setDetailLoadError(false);
     try {
       const detail = await kovrApi.getSession(sessionId);
       setSelectedDetail(detail);
+      setDetailLoadError(false);
     } catch (error) {
+      setSelectedDetail(null);
+      setDetailLoadError(true);
       notify(error instanceof Error ? error.message : 'Não foi possível abrir os detalhes da sessão.', 'error');
     } finally {
       setDetailLoading(false);
     }
+  }
+
+  function clearDetail() {
+    setSelectedDetail(null);
+    setDetailSessionId(null);
+    setDetailLoadError(false);
   }
 
   async function saveHistoricalSet(event: FormEvent<HTMLFormElement>) {
@@ -172,7 +196,7 @@ export function HistoryPage() {
     await kovrApi.deleteSession(selectedDetail.id);
     if (getActiveSessionId() === selectedDetail.id) clearActiveSessionId();
     setSessions((current) => current.filter((entry) => entry.id !== selectedDetail.id));
-    setSelectedDetail(null);
+    clearDetail();
     setEditingSet(null);
     setDeleteDialogOpen(false);
     notify('Treino apagado. O calendário e os indicadores foram atualizados.', 'success');
@@ -182,7 +206,7 @@ export function HistoryPage() {
     const firstOfMonth = parseLocalDate(`${monthValue}-01`);
     firstOfMonth.setMonth(firstOfMonth.getMonth() + amount);
     setMonthValue(monthKey(firstOfMonth));
-    setSelectedDetail(null);
+    clearDetail();
   }
 
   const selectedMonthLabel = allTime
@@ -191,7 +215,16 @@ export function HistoryPage() {
   const trainedDays = sessionsByDate.size;
   const totalVolume = sessions.reduce((sum, session) => sum + session.volumeTotal, 0);
 
-  if (loading) return <LoadingState label="Reunindo seu histórico" />;
+  if (loading) return <HistorySkeleton />;
+  if (loadError) {
+    return (
+      <LoadErrorState
+        title="Não foi possível carregar o histórico"
+        description="Verifique sua conexão com a API e tente novamente."
+        onRetry={() => setRetryAttempt((attempt) => attempt + 1)}
+      />
+    );
+  }
 
   return (
     <>
@@ -204,7 +237,7 @@ export function HistoryPage() {
         <div className="heading-actions">
           <button type="button" className={`btn ${allTime ? 'btn-primary' : 'btn-outline'}`} onClick={() => {
             setAllTime(true);
-            setSelectedDetail(null);
+            clearDetail();
           }}>
             Todo o período
           </button>
@@ -250,7 +283,7 @@ export function HistoryPage() {
                   className={`calendar-day ${sessionsByDate.has(date) ? 'calendar-trained' : ''} ${selectedDate === date ? 'calendar-selected' : ''} ${date === localDateString() ? 'calendar-today' : ''}`}
                   onClick={() => {
                     setSelectedDate(date);
-                    setSelectedDetail(null);
+                    clearDetail();
                   }}
                   aria-label={`${formatDate(date)}${sessionsByDate.has(date) ? ', treino concluído' : ''}`}
                 >
@@ -307,9 +340,17 @@ export function HistoryPage() {
         </section>
       </div>
 
-      {(selectedDetail || detailLoading) && (
+      {(selectedDetail || detailLoading || detailLoadError) && (
         <section className="panel history-detail-panel">
-          {detailLoading ? <LoadingState label="Carregando detalhes" /> : selectedDetail && (
+          {detailLoading ? <HistoryDetailSkeleton /> : detailLoadError ? (
+            <LoadErrorState
+              title="Não foi possível abrir os detalhes"
+              description="Tente carregar os dados desta sessão novamente."
+              onRetry={() => {
+                if (detailSessionId) void openDetail(detailSessionId);
+              }}
+            />
+          ) : selectedDetail && (
             <>
               <div className="panel-heading">
                 <div>

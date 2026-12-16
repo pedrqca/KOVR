@@ -6,8 +6,9 @@ import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { FormFieldError } from '../components/FormFieldError';
-import { LoadingState } from '../components/LoadingState';
+import { LoadErrorState } from '../components/LoadErrorState';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { ExercisesSkeleton } from '../components/Skeleton';
 import { useToast } from '../components/ToastProvider';
 import { setFieldError, type FieldErrors } from '../utils/formValidation';
 import type { Exercise } from '../types/api';
@@ -34,6 +35,8 @@ export function ExercisesPage() {
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState('Todos');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retryAttempt, setRetryAttempt] = useState(0);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingExercise, setEditingExercise] = useState<Exercise | null>(null);
   const [selectedGroup, setSelectedGroup] = useState(MUSCLE_GROUPS[0]);
@@ -43,18 +46,21 @@ export function ExercisesPage() {
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setLoadError(false);
     kovrApi.getExercises()
       .then((result) => {
         if (active) setExercises(result);
       })
       .catch((error: unknown) => {
+        if (active) setLoadError(true);
         notify(error instanceof Error ? error.message : 'Não foi possível carregar os exercícios.', 'error');
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [notify]);
+  }, [notify, retryAttempt]);
 
   const visibleExercises = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('pt-BR');
@@ -125,7 +131,16 @@ export function ExercisesPage() {
     notify('Exercício removido.', 'success');
   }
 
-  if (loading) return <LoadingState label="Carregando exercícios" />;
+  if (loading) return <ExercisesSkeleton />;
+  if (loadError) {
+    return (
+      <LoadErrorState
+        title="Não foi possível carregar o catálogo"
+        description="Verifique sua conexão com a API e tente novamente."
+        onRetry={() => setRetryAttempt((attempt) => attempt + 1)}
+      />
+    );
+  }
 
   return (
     <>

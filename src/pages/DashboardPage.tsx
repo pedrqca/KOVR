@@ -7,8 +7,9 @@ import { formatDate, localDateString } from '../api/dates';
 import { getActiveSessionId, setActiveSessionId } from '../api/sessionStorage';
 import { useToast } from '../components/ToastProvider';
 import { EmptyState } from '../components/EmptyState';
-import { LoadingState } from '../components/LoadingState';
+import { LoadErrorState } from '../components/LoadErrorState';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { DashboardSkeleton } from '../components/Skeleton';
 import type { SessionSummary, WorkoutPlan, WorkoutSession } from '../types/api';
 
 const EMPTY_SUMMARY: SessionSummary = {
@@ -31,10 +32,14 @@ export function DashboardPage() {
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [activeSessionId, setActiveSession] = useState<string | null>(getActiveSessionId);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retryAttempt, setRetryAttempt] = useState(0);
   const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setLoadError(false);
     Promise.all([kovrApi.getSummary(), kovrApi.getSessions(), kovrApi.getPlans()])
       .then(([nextSummary, nextSessions, nextPlans]) => {
         if (!active) return;
@@ -49,12 +54,15 @@ export function DashboardPage() {
           }
         }
       })
-      .catch(() => notify('Não foi possível carregar o painel. Confirme se a API está em execução.', 'error'))
+      .catch(() => {
+        if (active) setLoadError(true);
+        notify('Não foi possível carregar o painel. Confirme se a API está em execução.', 'error');
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [notify]);
+  }, [notify, retryAttempt]);
 
   const recentSessions = useMemo(
     () => sessions.filter((session) => session.finalizadoEm).slice(0, 5),
@@ -95,7 +103,16 @@ export function DashboardPage() {
   }).format(new Date());
   const todayLabel = formattedToday.charAt(0).toLocaleUpperCase('pt-BR') + formattedToday.slice(1);
 
-  if (loading) return <LoadingState label="Preparando seu painel" />;
+  if (loading) return <DashboardSkeleton />;
+  if (loadError) {
+    return (
+      <LoadErrorState
+        title="Não foi possível carregar o painel"
+        description="Confirme sua conexão com a API e tente novamente."
+        onRetry={() => setRetryAttempt((attempt) => attempt + 1)}
+      />
+    );
+  }
 
   return (
     <>

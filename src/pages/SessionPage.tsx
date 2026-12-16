@@ -8,8 +8,9 @@ import { ConfirmWarningModal } from '../components/ConfirmWarningModal';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { FormFieldError } from '../components/FormFieldError';
-import { LoadingState } from '../components/LoadingState';
+import { LoadErrorState } from '../components/LoadErrorState';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { SessionSkeleton } from '../components/Skeleton';
 import { useToast } from '../components/ToastProvider';
 import { numericFieldError, setFieldError, type FieldErrors } from '../utils/formValidation';
 import type { Exercise, SessionDetail, SessionExercise, UserProfile, WorkoutPlan, WorkoutSet } from '../types/api';
@@ -56,6 +57,7 @@ export function SessionPage() {
   const [savingSet, setSavingSet] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [retryAttempt, setRetryAttempt] = useState(0);
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('10');
   const [rpe, setRpe] = useState('');
@@ -92,6 +94,7 @@ export function SessionPage() {
     let active = true;
     async function initialize() {
       setLoading(true);
+      setLoadError(false);
       try {
         const [nextPlans, nextExercises, nextProfile] = await Promise.all([
           kovrApi.getPlans(),
@@ -128,7 +131,7 @@ export function SessionPage() {
     }
     void initialize();
     return () => { active = false; };
-  }, [loadSession, notify]);
+  }, [loadSession, notify, retryAttempt]);
 
   useEffect(() => {
     if (!restTimer) return undefined;
@@ -344,9 +347,15 @@ export function SessionPage() {
     notify('Treino apagado. O histórico e os indicadores serão atualizados.', 'success');
   }
 
-  if (loading) return <LoadingState label="Preparando seu treino" />;
+  if (loading) return <SessionSkeleton />;
   if (loadError && !session) {
-    return <EmptyState icon={<Activity size={20} />} title="API indisponível" description="Inicie o backend Spring Boot e tente carregar esta tela novamente." />;
+    return (
+      <LoadErrorState
+        title="API indisponível"
+        description="Confirme se o backend está em execução e tente carregar esta tela novamente."
+        onRetry={() => setRetryAttempt((attempt) => attempt + 1)}
+      />
+    );
   }
 
   if (!session) {

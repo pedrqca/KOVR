@@ -6,6 +6,7 @@ import { useToast } from '../components/ToastProvider';
 import { useTheme } from '../theme/ThemeProvider';
 import type { ThemePreference } from '../types/api';
 import { useNavigate } from 'react-router-dom';
+import { SkeletonBlock } from '../components/Skeleton';
 
 export function SettingsPage() {
   const { user, logout } = useAuth();
@@ -75,28 +76,35 @@ export function SettingsPage() {
               <p>Escolha o tema que prefere usar.</p>
             </div>
           </div>
-          <div className="theme-choice-group" role="group" aria-label="Tema do site">
-            <button
-              type="button"
-              className={`theme-choice ${theme === 'DARK' ? 'theme-choice-active' : ''}`}
-              aria-pressed={theme === 'DARK'}
-              disabled={isThemeLoading || isThemeUpdating}
-              onClick={() => void selectTheme('DARK')}
-            >
-              <Moon size={18} />
-              <span><strong>Escuro</strong><small>DARK</small></span>
-            </button>
-            <button
-              type="button"
-              className={`theme-choice ${theme === 'LIGHT' ? 'theme-choice-active' : ''}`}
-              aria-pressed={theme === 'LIGHT'}
-              disabled={isThemeLoading || isThemeUpdating}
-              onClick={() => void selectTheme('LIGHT')}
-            >
-              <Sun size={18} />
-              <span><strong>Claro</strong><small>LIGHT</small></span>
-            </button>
-          </div>
+          {isThemeLoading ? (
+            <div className="theme-choice-group skeleton-theme-choice" role="status" aria-label="Carregando preferências de aparência" aria-busy="true">
+              <div className="theme-choice"><SkeletonBlock className="skeleton-icon" /><span><SkeletonBlock className="skeleton-line-short" /><SkeletonBlock className="skeleton-line-short" /></span></div>
+              <div className="theme-choice"><SkeletonBlock className="skeleton-icon" /><span><SkeletonBlock className="skeleton-line-short" /><SkeletonBlock className="skeleton-line-short" /></span></div>
+            </div>
+          ) : (
+            <div className="theme-choice-group" role="group" aria-label="Tema do site">
+              <button
+                type="button"
+                className={`theme-choice ${theme === 'DARK' ? 'theme-choice-active' : ''}`}
+                aria-pressed={theme === 'DARK'}
+                disabled={isThemeLoading || isThemeUpdating}
+                onClick={() => void selectTheme('DARK')}
+              >
+                <Moon size={18} />
+                <span><strong>Escuro</strong><small>DARK</small></span>
+              </button>
+              <button
+                type="button"
+                className={`theme-choice ${theme === 'LIGHT' ? 'theme-choice-active' : ''}`}
+                aria-pressed={theme === 'LIGHT'}
+                disabled={isThemeLoading || isThemeUpdating}
+                onClick={() => void selectTheme('LIGHT')}
+              >
+                <Sun size={18} />
+                <span><strong>Claro</strong><small>LIGHT</small></span>
+              </button>
+            </div>
+          )}
           {syncError && <p className="settings-sync-error" role="status">{syncError}</p>}
         </section>
 
