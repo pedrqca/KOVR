@@ -48,6 +48,10 @@ kovr:
       refresh-token-ttl-ms: ${KOVR_REFRESH_TOKEN_TTL_MS:2592000000}
   auth:
     password-reset-token-ttl-ms: ${KOVR_PASSWORD_RESET_TOKEN_TTL_MS:1200000}
+  mail:
+    provider: ${KOVR_MAIL_PROVIDER:log}
+    resend-api-key: ${KOVR_RESEND_API_KEY:}
+    from: ${KOVR_MAIL_FROM:KOVR <onboarding@resend.dev>}
   cors:
     allowed-origins: ${KOVR_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   frontend:

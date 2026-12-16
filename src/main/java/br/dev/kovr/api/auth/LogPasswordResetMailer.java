@@ -2,11 +2,11 @@ package br.dev.kovr.api.auth;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile({"local", "dev", "test"})
+@ConditionalOnProperty(name = "kovr.mail.provider", havingValue = "log", matchIfMissing = true)
 public class LogPasswordResetMailer implements PasswordResetMailer {
     private static final Logger log = LoggerFactory.getLogger(LogPasswordResetMailer.class);
 
