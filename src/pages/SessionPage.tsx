@@ -44,6 +44,40 @@ function volumeLabel(value: number): string {
   return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(value);
 }
 
+function nextSetNumber(series: WorkoutSet[] | undefined): number {
+  if (!series?.length) return 1;
+  const maxNumber = series.reduce((max, item) => Math.max(max, item.numeroSerie), 0);
+  return maxNumber + 1;
+}
+
+function appendSetToSession(current: SessionDetail, exerciseId: string, exerciseMeta: { nome: string; grupoMuscular: string }, added: WorkoutSet): SessionDetail {
+  let matched = false;
+  const exercicios = current.exercicios.map((entry) => {
+    if (entry.exercicioId !== exerciseId) return entry;
+    matched = true;
+    const exists = entry.series.some((set) => set.id === added.id);
+    return {
+      ...entry,
+      series: exists ? entry.series : [...entry.series, added],
+    };
+  });
+
+  if (!matched) {
+    exercicios.push({
+      exercicioId: exerciseId,
+      exercicioNome: exerciseMeta.nome,
+      grupoMuscular: exerciseMeta.grupoMuscular,
+      series: [added],
+    });
+  }
+
+  return {
+    ...current,
+    exercicios,
+    volumeTotal: current.volumeTotal + added.cargaKg * added.repeticoes,
+  };
+}
+
 export function SessionPage() {
   const { notify } = useToast();
   const [session, setSession] = useState<SessionDetail | null>(null);
@@ -263,24 +297,44 @@ export function SessionPage() {
     setSetEntryErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     if (!session || !selectedExerciseId) return;
+
+    const currentExerciseGroup = groupedExercises.find((entry) => entry.exercicioId === selectedExerciseId);
+    const numeroSerie = nextSetNumber(currentExerciseGroup?.series);
+
     setSavingSet(true);
+    let added: WorkoutSet;
     try {
-      const added = await kovrApi.addSet(session.id, {
+      added = await kovrApi.addSet(session.id, {
         exercicioId: selectedExerciseId,
-        numeroSerie: (session.exercicios.find((entry) => entry.exercicioId === selectedExerciseId)?.series.length ?? 0) + 1,
+        numeroSerie,
         cargaKg: Number(weight),
         repeticoes: Number(reps),
         ...(rpe !== '' ? { rpe: Number(rpe) } : {}),
       });
-      await loadSession(session.id);
-      setRpe('');
-      const restSeconds = selectedPlanItem?.descansoSegOverride ?? profile?.descansoPadraoSeg ?? 90;
-      startRest(restSeconds);
-      notify(`Série ${added.numeroSerie} registrada.`, 'success');
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Não foi possível registrar a série.', 'error');
-    } finally {
       setSavingSet(false);
+      notify(error instanceof Error ? error.message : 'Não foi possível registrar a série.', 'error');
+      return;
+    }
+
+    setSavingSet(false);
+    setRpe('');
+
+    const catalogMatch = exercises.find((exercise) => exercise.id === selectedExerciseId);
+    const exerciseMeta = {
+      nome: currentExerciseGroup?.exercicioNome ?? catalogMatch?.nome ?? 'Exercício',
+      grupoMuscular: currentExerciseGroup?.grupoMuscular ?? catalogMatch?.grupoMuscular ?? '',
+    };
+    setSession((current) => (current ? appendSetToSession(current, selectedExerciseId, exerciseMeta, added) : current));
+
+    const restSeconds = selectedPlanItem?.descansoSegOverride ?? profile?.descansoPadraoSeg ?? 90;
+    startRest(restSeconds);
+    notify(`Série ${added.numeroSerie} registrada.`, 'success');
+
+    try {
+      await loadSession(session.id);
+    } catch {
+      // A série já foi salva no backend e refletida no estado local.
     }
   }
 
@@ -418,7 +472,6 @@ export function SessionPage() {
           <h1>{plan?.nome ?? 'Treino avulso'}<span className="brand-dot">.</span></h1>
           <p>Série por série. Registre o que fez e mantenha o ritmo.</p>
         </div>
-        <div className="session-live-badge"><span /> SESSÃO ATIVA</div>
       </div>
 
       <div className="session-progress panel">
