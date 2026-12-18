@@ -116,6 +116,25 @@ class SessaoTreinoServiceTest {
     }
 
     @Test
+    void addSetOnActiveSessionKeepsStoredVolumeUpToDate() {
+        var sessionId = session.getId();
+        var user = mock(Usuario.class);
+        when(user.getId()).thenReturn(userId);
+        when(currentUserProvider.getCurrentUser()).thenReturn(user);
+        when(sessaoRepository.findByIdAndUsuarioId(sessionId, userId)).thenReturn(Optional.of(session));
+        var exercise = new Exercicio(null, "Supino", "Peito", null);
+        when(exercicioRepository.findVisibleById(any(), any())).thenReturn(Optional.of(exercise));
+        var saved = new RegistroSerie(session, exercise, 1, new BigDecimal("40.00"), 10, null);
+        when(serieRepository.save(any(RegistroSerie.class))).thenReturn(saved);
+        when(serieRepository.findAllBySessaoId(sessionId)).thenReturn(List.of(saved));
+
+        service.addSet(sessionId, new SessionDtos.CreateSetRequest(
+                UUID.randomUUID(), 1, new BigDecimal("40.00"), 10, null));
+
+        assertEquals(new BigDecimal("400.00"), session.getVolumeTotal());
+    }
+
+    @Test
     void monthAndYearMustBeProvidedTogether() {
         assertThrows(IllegalArgumentException.class, () -> service.list(12, null));
     }

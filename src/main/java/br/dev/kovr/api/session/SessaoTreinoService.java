@@ -99,6 +99,7 @@ public class SessaoTreinoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Exercício não encontrado."));
         var saved = serieRepository.save(new RegistroSerie(session, exercise, request.numeroSerie(),
                 request.cargaKg(), request.repeticoes(), request.rpe()));
+        session.updateVolumeTotal(calculateVolume(sessionId));
         return toSetResponse(saved);
     }
 
@@ -112,9 +113,7 @@ public class SessaoTreinoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Série não encontrada nesta sessão."));
         set.update(request.cargaKg(), request.repeticoes(), request.rpe(),
                 Boolean.TRUE.equals(request.limparRpe()));
-        if (session.isFinished()) {
-            session.updateVolumeTotal(calculateVolume(sessionId));
-        }
+        session.updateVolumeTotal(calculateVolume(sessionId));
         return toSetResponse(set);
     }
 
@@ -125,6 +124,7 @@ public class SessaoTreinoService {
         var set = serieRepository.findByIdAndSessaoId(setId, sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Série não encontrada nesta sessão."));
         serieRepository.delete(set);
+        session.updateVolumeTotal(calculateVolume(sessionId));
     }
 
     @Transactional(readOnly = true)
